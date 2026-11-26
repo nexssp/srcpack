@@ -58,7 +58,7 @@
     files: map(.included, (
         {
           prefix: (.editor == editor_format.raw || .editor == editor_format.none || .editor == editor_format.text) ? "" : (#.prefix ?? ""),
-          values: #.values,
+          values: (#.values),
           body: len(#.content) > 0 ? #.content : join(reduce(#.snippets, trim(#) != "" ? concat(#acc, [len(#acc) > 0 ? ((#acc[-1] contains "\n" || trim(#) contains "\n") ? "\n\n" : "\n") : "", trim(#)]) : #acc, []), "")
         }
     ))
@@ -71,10 +71,10 @@
     map(.files, (
         {
           parts: [
-            { text: #.prefix, newline: true },
-            { text: .file_start, values: #.values, expand: true, newline: true },
-            { text: #.body, newline: true },
-            { text: .file_end, values: #.values, expand: true, newline: true }
+            { text: (#.prefix), newline: true },
+            { text: .file_start, values: (#.values), expand: true, newline: true },
+            { text: (#.body), newline: true },
+            { text: .file_end, values: (#.values), expand: true, newline: true }
           ]
         }
     )),

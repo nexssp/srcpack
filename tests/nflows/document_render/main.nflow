@@ -17,8 +17,7 @@ parallel {
   -> document.pipeline.document_render,
   raw_mode: { config: {editor: "raw", prompt: "", start: "", end: "", file_start: "", file_end: "", diff_content: "", no_header: false, no_prompt: false, no_start: false, no_end: false}, values: {}, tree: "", files: [{prefix: "<!-- source -->", values: {REL_PATH: "a.go", LANG: "go"}, content: "package a", snippets: [], omitted: false}] }
   -> document.pipeline.document_render,
-  snippets: { config: {editor: "raw", prompt: "", start: "", end: "", file_start: "", file_end: "", diff_content: "", no_header: false, no_prompt: false, no_start: false, no_end: false}, values: {}, tree: "", files: [{values: {REL_PATH: "snippets.go", LANG: "go"}, content: "", snippets: [" one ", "two", "three", "  ", "four"], omitted: false}] }
-  -> { ..., files: .files | map(( { values: #.values, content: #.content, snippets: [#.snippets[0], #.snippets[1], "three" + "\n" + "line", #.snippets[3], #.snippets[4]], omitted: #.omitted } )) }
+  snippets: { config: {editor: "raw", prompt: "", start: "", end: "", file_start: "", file_end: "", diff_content: "", no_header: false, no_prompt: false, no_start: false, no_end: false}, values: {}, tree: "", files: [{values: {REL_PATH: "snippets.go", LANG: "go"}, content: "", snippets: [" one ", "two", "three\nline", "  ", "four"], omitted: false}] }
   -> document.pipeline.document_render,
   hidden_sections: { config: {editor: "markdown", prompt: "hidden prompt", start: "HIDDEN START", end: "HIDDEN END", file_start: "", file_end: "", diff_content: "diff", no_header: true, no_prompt: false, no_start: true, no_end: true}, values: {}, tree: "", files: [{values: {REL_PATH: "a.go", LANG: "go", SOURCE_RANGE: ""}, content: "package a", snippets: [], omitted: false}] }
   -> document.pipeline.document_render,

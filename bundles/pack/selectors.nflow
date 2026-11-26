@@ -12,7 +12,7 @@
   {
     ...,
     selected: flatten(map(.ordered,
-      !#.forced && !#.path_exists && #.has_view ? #.view : [{selector_text: #.selector_text, forced: #.forced, view_root: ""}]))
+      !#.forced && !#.path_exists && #.has_view ? #.view : [{selector_text: (#.selector_text), forced: (#.forced), view_root: ""}]))
   }
 }
 
@@ -83,8 +83,8 @@
         let item = #;
         let take_profile = !item.forced && item.bare_profile && !item.path_exists && #acc.profile == "";
         {
-          profile: take_profile ? item.canonical : (#acc.profile == "" && item.profile != "" ? item.profile : #acc.profile),
-          selectors: take_profile ? #acc.selectors : concat(#acc.selectors, [item])
+          profile: take_profile ? item.canonical : ((#acc.profile) == "" && item.profile != "" ? item.profile : (#acc.profile)),
+          selectors: take_profile ? (#acc.selectors) : concat((#acc.selectors), [item])
         },
         {profile: initial, selectors: []})
   }
