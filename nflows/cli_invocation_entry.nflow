@@ -1,0 +1,4 @@
+@description "Normalize srcpack CLI arguments before the production command root runs"
+@include "cli_invocation.nflow" AS cli_invocation
+
+cli_invocation.pipeline.normalize

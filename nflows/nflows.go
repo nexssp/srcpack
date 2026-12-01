@@ -16,7 +16,7 @@ import (
 	_ "github.com/nexssp/transport/tcli/nexssflow"
 )
 
-//go:embed cli_invocation.nflow common.nflow output.nflow pack_fold.nflow render.nflow srcpack.nflow
+//go:embed cli_invocation.nflow cli_invocation_entry.nflow common.nflow output.nflow pack_fold.nflow render.nflow srcpack.nflow
 var FS embed.FS
 
 type embeddedSource struct {

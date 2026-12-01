@@ -101,17 +101,21 @@ func TestProductionUsesNFlowFormattingAndSingleRoot(t *testing.T) {
 			ktest.RequireCondition(t, len(body) > 0, "empty embedded command file %s", target)
 		}
 	}
-	ktest.RequireCondition(t, strings.Contains(string(data), `@include "cli_invocation.nflow"`), "root must include its NFlow argv policy")
-	invocation, identity, err := nflows.Loader().Load("srcpack.nflow", "cli_invocation.nflow")
+	ktest.RequireCondition(t, !strings.Contains(string(data), `@include "cli_invocation.nflow"`), "production root must not compile argv normalization")
+	entry, err := nflows.FS.ReadFile("cli_invocation_entry.nflow")
+	ktest.RequireNoError(t, err)
+	ktest.RequireCondition(t, strings.Contains(string(entry), `@include "cli_invocation.nflow" AS cli_invocation`), "normalization entry must include the shared NFlow argv policy")
+	ktest.RequireCondition(t, strings.Contains(string(entry), "cli_invocation.pipeline.normalize"), "normalization entry must execute the shared policy")
+	invocation, identity, err := nflows.Loader().Load("cli_invocation_entry.nflow", "cli_invocation.nflow")
 	ktest.RequireNoError(t, err)
 	ktest.RequireEqual(t, identity, "cli_invocation.nflow")
 	ktest.RequireCondition(t, strings.Contains(string(invocation), "@pipeline normalize"), "included argv policy pipeline is missing")
 }
 
-func TestProductionRootEmbedContainsOnlySixNamedSources(t *testing.T) {
+func TestProductionRootEmbedContainsOnlyNamedSources(t *testing.T) {
 	files, err := fs.Glob(nflows.FS, "*.nflow")
 	ktest.RequireNoError(t, err)
-	ktest.RequireEqual(t, strings.Join(files, ","), "cli_invocation.nflow,common.nflow,output.nflow,pack_fold.nflow,render.nflow,srcpack.nflow")
+	ktest.RequireEqual(t, strings.Join(files, ","), "cli_invocation.nflow,cli_invocation_entry.nflow,common.nflow,output.nflow,pack_fold.nflow,render.nflow,srcpack.nflow")
 }
 
 func TestRenderConfigArgumentMacroCoversAllFields(t *testing.T) {

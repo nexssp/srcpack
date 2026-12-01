@@ -1,7 +1,6 @@
 @description "srcpack — context engineering and code packaging for AI"
 @nflow_version ">=0.89.0"
 @require github.com/nexssp/transport/tcli@v0.19.1
-@include "cli_invocation.nflow" AS cli_invocation
 
 # Command modules own their schemas, CLI routes, and implementation pipelines.
 # Transport discovers those command contracts through the source imports.
@@ -13,15 +12,9 @@
 @include "../bundles/manage/manage.nflow" AS manage
 @include "../bundles/system/system.nflow" AS system
 
-# The host invokes this root once to normalize argv and once to run the CLI.
-# Routing and selector-first policy live in the included NFlow module.
+# argv is normalized by cli_invocation_entry.nflow before this root is run.
 @pipeline command_entry
-  match(._srcpack_cli_normalize ?? false) {
-    true
-    -> cli_invocation.pipeline.normalize,
-    _
-    -> tcli.listen
-  }
+  tcli.listen
 @end
 
 pipeline.command_entry

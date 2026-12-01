@@ -1,4 +1,4 @@
-# Keep command spelling and selector-first routing in NFlow, alongside the CLI root.
+# Keep command spelling and selector-first routing in this shared NFlow module.
 # The host only supplies argv and forwards this typed policy result to tcli.
 @symbols cmd {
   init: "init"

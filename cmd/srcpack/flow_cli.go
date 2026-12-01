@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -33,7 +32,7 @@ import (
 // commandInvocation bridges argv to NFlow spelling policy. It never interprets
 // a selector or dispatches a command; both are owned by srcpack pipelines.
 func commandInvocation(ctx context.Context, args []string) ([]string, string, bool, error) {
-	source, err := nflows.FS.ReadFile("srcpack.nflow")
+	source, err := nflows.FS.ReadFile("cli_invocation_entry.nflow")
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -41,15 +40,11 @@ func commandInvocation(ctx context.Context, args []string) ([]string, string, bo
 	if args == nil {
 		args = []string{}
 	}
-	transport := tcli.New(tcli.WithArgs(), tcli.WithOutput(io.Discard, io.Discard))
-	cfg, err := cliRunnerConfig(ctx, string(source), transport)
+	cfg, err := runner.BuildConfig(native.Bundles())
 	if err != nil {
 		return nil, "", false, err
 	}
-	ex, err := runner.Execute(ctx, cfg, string(source), "srcpack.nflow", map[string]any{
-		"_srcpack_cli_normalize": true,
-		"args":                   args,
-	})
+	ex, err := runner.Execute(ctx, cfg, string(source), "cli_invocation_entry.nflow", map[string]any{"args": args})
 	if err != nil {
 		return nil, "", false, err
 	}
