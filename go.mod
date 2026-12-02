@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/atotto/clipboard v0.1.4
 	github.com/expr-lang/expr v1.18.1
-	github.com/nexssp/flow v0.111.0
+	github.com/nexssp/flow v0.112.0
 	github.com/nexssp/kernel v1.0.0
 	github.com/nexssp/lang v0.4.0
 	github.com/nexssp/repo v0.10.0
