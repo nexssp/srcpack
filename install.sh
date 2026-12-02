@@ -20,6 +20,7 @@ Options:
 Environment:
   SRCPACK_VERSION      Same as --version
   SRCPACK_INSTALL_DIR  Same as --install-dir
+  GITHUB_TOKEN         Optional token for GitHub API requests
 EOF
 }
 
@@ -81,10 +82,33 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/srcpack-install.XXXXXX") || fail 'could not cr
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
 if [ "$VERSION" = latest ]; then
-  if ! curl -fLsS --retry 2 "$API/releases/latest" -o "$work/release.json"; then
-    fail 'could not query the latest GitHub release'
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" > "$work/github-curl.conf"
+    chmod 0600 "$work/github-curl.conf"
+    curl --config "$work/github-curl.conf" -fLsS --retry 2 "$API/releases/latest" -o "$work/release.json" 2>/dev/null || true
+  else
+    curl -fLsS --retry 2 "$API/releases/latest" -o "$work/release.json" 2>/dev/null || true
   fi
-  tag=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$work/release.json" | sed -n '1p')
+  if [ -f "$work/release.json" ]; then
+    tag=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$work/release.json" | sed -n '1p')
+  fi
+  if [ -z "${tag:-}" ]; then
+    redirect_url=$(curl -fsSI --retry 2 -o /dev/null -w '%{redirect_url}' "https://github.com/${REPO}/releases/latest" 2>/dev/null || true)
+    redirect_prefix="https://github.com/${REPO}/releases/tag/"
+    case "$redirect_url" in
+      "$redirect_prefix"v*) redirect_tag=${redirect_url#"$redirect_prefix"} ;;
+      *) redirect_tag= ;;
+    esac
+    case "$redirect_tag" in
+      v*)
+        case "$redirect_tag" in
+          *[!A-Za-z0-9._-]*) ;;
+          *) tag=$redirect_tag ;;
+        esac
+        ;;
+    esac
+  fi
+  [ -n "${tag:-}" ] || fail 'could not resolve the latest GitHub release via the API or releases/latest redirect; retry with --version VERSION'
 else
   case "$VERSION" in
     *[!A-Za-z0-9._-]*) fail "invalid version '$VERSION'" ;;

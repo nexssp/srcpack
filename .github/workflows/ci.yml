@@ -58,8 +58,18 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Test shell installer fallback
+        run: sh tests/install-sh-fallback.sh
       - name: Run Unit Tests
         run: go test ./...
+  powershell-installer:
+    name: PowerShell installer fallback
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test latest-release fallback
+        shell: pwsh
+        run: ./tests/install-ps-fallback.ps1
   race-tests:
     name: Go race tests
     runs-on: ubuntu-22.04
@@ -90,6 +100,7 @@ jobs:
       - go-quality
       - nflow-quality
       - unit-tests
+      - powershell-installer
       - race-tests
       - benchmarks
     runs-on: ubuntu-22.04
@@ -99,6 +110,7 @@ jobs:
           GO_QUALITY_RESULT: ${{ needs.go-quality.result }}
           NFLOW_QUALITY_RESULT: ${{ needs.nflow-quality.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
+          POWERSHELL_INSTALLER_RESULT: ${{ needs.powershell-installer.result }}
           RACE_TESTS_RESULT: ${{ needs.race-tests.result }}
           BENCHMARKS_RESULT: ${{ needs.benchmarks.result }}
         run: |
@@ -115,6 +127,7 @@ jobs:
           check_result go-quality "$GO_QUALITY_RESULT"
           check_result nflow-quality "$NFLOW_QUALITY_RESULT"
           check_result unit-tests "$UNIT_TESTS_RESULT"
+          check_result powershell-installer "$POWERSHELL_INSTALLER_RESULT"
           check_result race-tests "$RACE_TESTS_RESULT"
           check_result benchmarks "$BENCHMARKS_RESULT"
           exit "$failed"
