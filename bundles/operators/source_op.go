@@ -331,6 +331,10 @@ func visitFile(
 	if !keepGoing || !include {
 		return keepGoing
 	}
+	if err := budget.checkFile(); err != nil {
+		var zero ParsedFile
+		return yield(zero, err)
+	}
 	if startLine == 0 {
 		if err := budget.check(info.Size()); err != nil {
 			var zero ParsedFile
@@ -356,7 +360,7 @@ func visitFile(
 		content, sourceStartLine, sourceEndLine = sliceLinesWithSpan(content, startLine, endLine)
 		sliced = sourceStartLine != 1 || sourceEndLine != fullLineCount
 	}
-	if err := budget.add(int64(len(content))); err != nil {
+	if err := budget.addFile(int64(len(content))); err != nil {
 		var zero ParsedFile
 		return yield(zero, err)
 	}

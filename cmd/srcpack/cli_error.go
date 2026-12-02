@@ -48,7 +48,7 @@ func writeCLIError(w io.Writer, err error, debug bool) {
 		}
 	}
 	fmt.Fprintf(w, "srcpack: %s\n", summary)
-	if summary != err.Error() && conciseMaxTokensError(err.Error()) == "" {
+	if summary != err.Error() && concisePackGuardrailError(err.Error()) == "" {
 		fmt.Fprintln(w, "  Full diagnostics: set SRCPACK_DEBUG=1 and rerun the command.")
 	}
 }
@@ -57,7 +57,7 @@ func writeCLIError(w io.Writer, err error, debug bool) {
 // deepest cause alone: e.g. `target "ćmd"` and the OS path must survive together.
 func conciseCLIError(err error) string {
 	for err != nil {
-		if summary := conciseMaxTokensError(err.Error()); summary != "" {
+		if summary := concisePackGuardrailError(err.Error()); summary != "" {
 			return summary
 		}
 		cause := errors.Unwrap(err)
@@ -110,6 +110,32 @@ func conciseMaxTokensError(message string) string {
 		summary = summary[:newline]
 	}
 	if !strings.Contains(summary, "; narrow the selector or raise --max-tokens") {
+		return ""
+	}
+	if open := strings.LastIndex(summary, " ("); open >= 0 && strings.HasSuffix(summary, ")") {
+		location := summary[open+2 : len(summary)-1]
+		line, column, ok := strings.Cut(location, ":")
+		if ok && digitsOnly(line) && digitsOnly(column) {
+			summary = summary[:open]
+		}
+	}
+	return summary
+}
+
+func concisePackGuardrailError(message string) string {
+	if summary := conciseMaxTokensError(message); summary != "" {
+		return summary
+	}
+	const marker = "selection exceeds srcpack's default file limit of "
+	start := strings.LastIndex(message, marker)
+	if start < 0 {
+		return ""
+	}
+	summary := message[start:]
+	if newline := strings.IndexByte(summary, '\n'); newline >= 0 {
+		summary = summary[:newline]
+	}
+	if !strings.Contains(summary, "; narrow the selector") {
 		return ""
 	}
 	if open := strings.LastIndex(summary, " ("); open >= 0 && strings.HasSuffix(summary, ")") {

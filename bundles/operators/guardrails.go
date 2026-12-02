@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	defaultMaxFileSize  int64 = 10 << 20 // 10 MiB
-	defaultMaxFilesScan int64 = 200_000
-	defaultMaxTokens    int64 = 1_100_000
+	defaultMaxFileSize          int64 = 10 << 20 // 10 MiB
+	defaultMaxFilesScan         int64 = 200_000
+	defaultMaxFilesPerSelection int64 = 512 // Bound per-file memory amplification in pack runs.
+	defaultMaxTokens            int64 = 1_100_000
 )
 
 const estimatedBytesPerToken = 3.5
@@ -55,18 +56,27 @@ func (g *Guardrails) CheckFile(path string, info os.FileInfo) error {
 	return nil
 }
 
-// selectionBudget bounds the aggregate source bytes materialized by one pack
-// run. The byte-to-token ratio matches srcpack's existing rough size estimate.
+// selectionBudget bounds the source bytes and file count materialized by one
+// pack run. The byte-to-token ratio matches srcpack's existing rough estimate.
 type selectionBudget struct {
-	maxTokens    int64
-	selectedSize int64
+	maxTokens     int64
+	maxFiles      int64
+	selectedSize  int64
+	selectedFiles int64
 }
 
 func newSelectionBudget(maxTokens int64) *selectionBudget {
 	if maxTokens <= 0 {
 		maxTokens = defaultMaxTokens
 	}
-	return &selectionBudget{maxTokens: maxTokens}
+	return &selectionBudget{maxTokens: maxTokens, maxFiles: defaultMaxFilesPerSelection}
+}
+
+func (b *selectionBudget) checkFile() error {
+	if b == nil || b.selectedFiles < b.maxFiles {
+		return nil
+	}
+	return fmt.Errorf("selection exceeds srcpack's default file limit of %d; narrow the selector", b.maxFiles)
 }
 
 func (b *selectionBudget) check(size int64) error {
@@ -92,10 +102,14 @@ func (b *selectionBudget) check(size int64) error {
 	)
 }
 
-func (b *selectionBudget) add(size int64) error {
+func (b *selectionBudget) addFile(size int64) error {
+	if err := b.checkFile(); err != nil {
+		return err
+	}
 	if err := b.check(size); err != nil {
 		return err
 	}
+	b.selectedFiles++
 	if size > 0 {
 		const maxInt64 = int64(^uint64(0) >> 1)
 		if b.selectedSize > maxInt64-size {

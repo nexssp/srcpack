@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,6 +230,53 @@ func TestRunEntrypointPackMaxTokensStopsBeforeWritingOutput(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(root, "out.md")); !os.IsNotExist(statErr) {
 		t.Fatalf("output file stat error = %v, want no output file", statErr)
+	}
+}
+
+func TestRunEntrypointPackEnforcesDefaultFileLimit(t *testing.T) {
+	const fileLimit = 512
+	const bytesPerFile = 3_072 // Keep the 513-file selection below the default token ceiling.
+	for _, test := range []struct {
+		name      string
+		fileCount int
+		wantError bool
+	}{
+		{name: "at limit", fileCount: fileLimit},
+		{name: "over limit", fileCount: fileLimit + 1, wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			content := strings.Repeat("x", bytesPerFile)
+			for i := range test.fileCount {
+				path := filepath.Join(root, fmt.Sprintf("file-%04d.txt", i))
+				ktest.RequireNoError(t, os.WriteFile(path, []byte(content), 0o600))
+			}
+			t.Chdir(root)
+
+			handled, runErr := runEntrypoint(context.Background(), []string{
+				"pack", "--target", ".", "--output", "out.md", "--no-copy", "--quiet",
+			})
+			ktest.RequireCondition(t, handled, "pack with the default file limit must execute through the entrypoint host")
+			if !test.wantError {
+				ktest.RequireNoError(t, runErr)
+				if _, statErr := os.Stat(filepath.Join(root, "out.md")); statErr != nil {
+					t.Fatalf("output file stat error = %v, want an output file", statErr)
+				}
+				return
+			}
+
+			limitMessage := fmt.Sprintf("selection exceeds srcpack's default file limit of %d", fileLimit)
+			ktest.RequireCondition(t, runErr != nil, "pack unexpectedly accepted %d small source files", test.fileCount)
+			ktest.RequireErrorContains(t, runErr, limitMessage)
+			var stderr bytes.Buffer
+			writeCLIError(&stderr, runErr, false)
+			if got := stderr.String(); !strings.HasPrefix(got, "srcpack: "+limitMessage) || strings.Count(got, "\n") != 1 {
+				t.Fatalf("file-limit diagnostic is not a single actionable line: %s", got)
+			}
+			if _, statErr := os.Stat(filepath.Join(root, "out.md")); !os.IsNotExist(statErr) {
+				t.Fatalf("output file stat error = %v, want no output file", statErr)
+			}
+		})
 	}
 }
 
