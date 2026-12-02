@@ -56,9 +56,9 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 		schema    string
 	}{
 		{"init", "init", "init:", "InitInput"},
-		{"pack", "pack", "pack:", "PackInput"},
+		{"pack", "pack", "pack|p:", "PackInput"},
 		{"tree", "tree", "tree:", "TreeInput"},
-		{"update", "update", "update:", "UpdateInput"},
+		{"update", "update", "update|up|run-all:", "UpdateInput"},
 		{"config", "config", "config:", "ConfigInput"},
 		{"manage", "target", "target:", "ManageInput"},
 		{"manage", "prompt", "prompt:", "ManageInput"},
@@ -66,13 +66,13 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 		{"manage", "editor", "editor:", "ManageInput"},
 		{"manage", "view", "view:", "ManageInput"},
 		{"system", "dashboard", "dashboard:", "EmptyInput"},
-		{"system", "usage", "usage:", "EmptyInput"},
-		{"system", "version", "version:", "EmptyInput"},
-		{"system", "list", "list:", "EmptyInput"},
+		{"system", "usage", "usage|help:", "EmptyInput"},
+		{"system", "version", "version|--version:", "EmptyInput"},
+		{"system", "list", "list|profiles:", "EmptyInput"},
 		{"system", "info", "info:", "InfoInput"},
 		{"system", "clean", "clean:", "CleanInput"},
-		{"system", "doctor", "doctor:", "EmptyInput"},
-		{"system", "types", "types:", "EmptyInput"},
+		{"system", "doctor", "doctor|validate:", "EmptyInput"},
+		{"system", "types", "types|type-list:", "EmptyInput"},
 		{"system", "health", "health:", "EmptyInput"},
 		{"system", "demo", "demo:", "EmptyInput"},
 		{"system", "cookbook", "cookbook:", "CookbookInput"},
@@ -94,6 +94,19 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 			"%s.%s lacks its local request schema; got %v", command.namespace, command.pipeline, pipelineModifiers)
 		findSchema(t, schema.SchemasFromMap(moduleMeta), command.schema)
 	}
+	packImported, ok := imports["pack"]
+	ktest.RequireCondition(t, ok, "pack command module is not imported")
+	if !ok {
+		return
+	}
+	packMetadata := packImported.Source.Metadata()
+	packModifiers, ok := packMetadata["pipeline_modifiers"].(map[string][]string)
+	ktest.RequireCondition(t, ok, "pack pipeline modifiers are %T", packMetadata["pipeline_modifiers"])
+	if !ok {
+		return
+	}
+	packRoute := packModifiers["pack"]
+	ktest.RequireCondition(t, hasModifierPrefix(packRoute, "cli-root="), "pack.pack must own the selector-first default route; got %v", packRoute)
 
 	packMeta := imports["pack"].Source.Metadata()
 	packSchemas := schema.SchemasFromMap(packMeta)

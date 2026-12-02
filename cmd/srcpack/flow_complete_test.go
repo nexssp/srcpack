@@ -39,7 +39,9 @@ func TestEveryCommandIsDeclaredInNFlowSourceModules(t *testing.T) {
 			for _, modifier := range mods {
 				if trimmed, ok := strings.CutPrefix(modifier, "cli="); ok {
 					name, _, _ := strings.Cut(trimmed, ":")
-					commands[name] = true
+					for route := range strings.SplitSeq(name, "|") {
+						commands[strings.TrimSpace(route)] = true
+					}
 				}
 			}
 		}

@@ -9,7 +9,7 @@ require (
 	github.com/nexssp/kernel v1.0.0
 	github.com/nexssp/lang v0.4.0
 	github.com/nexssp/repo v0.10.0
-	github.com/nexssp/transport v0.22.1
+	github.com/nexssp/transport v0.24.0
 	github.com/sabhiram/go-gitignore v0.0.0-20210923224102-525f6e181f06
 	gopkg.in/yaml.v3 v3.0.1
 )

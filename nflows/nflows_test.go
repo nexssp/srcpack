@@ -101,21 +101,25 @@ func TestProductionUsesNFlowFormattingAndSingleRoot(t *testing.T) {
 			ktest.RequireCondition(t, len(body) > 0, "empty embedded command file %s", target)
 		}
 	}
-	ktest.RequireCondition(t, !strings.Contains(string(data), `@include "cli_invocation.nflow"`), "production root must not compile argv normalization")
-	entry, err := nflows.FS.ReadFile("cli_invocation_entry.nflow")
-	ktest.RequireNoError(t, err)
-	ktest.RequireCondition(t, strings.Contains(string(entry), `@include "cli_invocation.nflow" AS cli_invocation`), "normalization entry must include the shared NFlow argv policy")
-	ktest.RequireCondition(t, strings.Contains(string(entry), "cli_invocation.pipeline.normalize"), "normalization entry must execute the shared policy")
-	invocation, identity, err := nflows.Loader().Load("cli_invocation_entry.nflow", "cli_invocation.nflow")
-	ktest.RequireNoError(t, err)
-	ktest.RequireEqual(t, identity, "cli_invocation.nflow")
-	ktest.RequireCondition(t, strings.Contains(string(invocation), "@pipeline normalize"), "included argv policy pipeline is missing")
+	for _, route := range []struct{ file, contract string }{
+		{"bundles/pack/pack.nflow", `:cli="pack|p:`},
+		{"bundles/pack/pack.nflow", `:cli-root="`},
+		{"bundles/update/update.nflow", `:cli="update|up|run-all:`},
+		{"bundles/system/system.nflow", `:cli="list|profiles:`},
+		{"bundles/system/system.nflow", `:cli="doctor|validate:`},
+		{"bundles/system/system.nflow", `:cli="types|type-list:`},
+		{"bundles/system/system.nflow", `:cli="version|--version:`},
+	} {
+		body, _, err := nflows.Loader().Load("srcpack.nflow", route.file)
+		ktest.RequireNoError(t, err)
+		ktest.RequireCondition(t, strings.Contains(string(body), route.contract), "%s does not declare %s", route.file, route.contract)
+	}
 }
 
 func TestProductionRootEmbedContainsOnlyNamedSources(t *testing.T) {
 	files, err := fs.Glob(nflows.FS, "*.nflow")
 	ktest.RequireNoError(t, err)
-	ktest.RequireEqual(t, strings.Join(files, ","), "cli_invocation.nflow,cli_invocation_entry.nflow,common.nflow,output.nflow,pack_fold.nflow,render.nflow,srcpack.nflow")
+	ktest.RequireEqual(t, strings.Join(files, ","), "common.nflow,output.nflow,pack_fold.nflow,render.nflow,srcpack.nflow")
 }
 
 func TestRenderConfigArgumentMacroCoversAllFields(t *testing.T) {

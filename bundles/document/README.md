@@ -1,15 +1,15 @@
 # Copyable document bundle
 
-Copy this **entire directory**, including `document.nflow` and `interpolation.nflow`, into another Go repository. Change the consumer's Go import to its new local package path. The Go package only embeds and loads the NFlow sources; it imports no srcpack domain types, parser, workspace configuration or output effects. The workflow uses Flow 0.89.0 or a compatible release.
+Copy this **entire directory**, including `document.nflow` and `interpolation.nflow`, into another Go repository. Change the consumer's Go import to its new local package path. The Go package only embeds and loads the NFlow sources; it imports no srcpack domain types, parser, workspace configuration or output effects. The workflow requires Flow's `extensions/template` bundle.
 
-`document.nflow` owns Markdown/Zed/Claude/fold/raw presets and aliases, prompt/diff/tree ordering, document/file delimiters, snippet spacing, suppression flags, concatenation and emitted-chunk counts. `interpolation.nflow` owns one-pass `${KEY}` expansion and block concatenation in a typed-output NFlow pipeline. The Go package is limited to the embedded source loader and a no-action compatibility bundle.
+`document.nflow` owns Markdown/Zed/Claude/fold/raw presets and aliases, prompt/diff/tree ordering, document/file delimiters, snippet spacing, suppression flags and emitted-chunk counts. `interpolation.nflow` owns one-pass `${KEY}` expansion in an NFlow pipeline; final block concatenation uses Flow's `template.render` extension. The Go package is limited to the embedded source loader and a no-action compatibility bundle.
 
 ## Mount and execute
 
-The host imports `context`, Flow's `compiler`, `native`, `runner`, and the copied `document` package:
+The host imports `context`, Flow's `compiler`, `native`, `runner`, and `extensions/template` (as `flowtemplate`), plus the copied `document` package:
 
 ```go
-cfg, err := runner.BuildConfig(native.Bundles())
+cfg, err := runner.BuildConfig(append(native.Bundles(), flowtemplate.Bundle(nil)))
 if err != nil { return err }
 ctx := compiler.WithSourceLoader(context.Background(), document.Loader())
 input := map[string]any{
@@ -26,7 +26,7 @@ execution, err := runner.Execute(ctx, cfg,
     "consumer.nflow", input)
 ```
 
-`execution.Output` is a map containing `content` (string) and `items` (int). `document.Bundle()` remains registered as a no-action compatibility bundle for existing Go hosts, but this workflow does not need `@require document` or a Go interpolation action. The bundle does not include NFlow source or install a source loader; `document.Loader()` resolves both embedded files. A larger host may compose this loader with its own namespaced source loader.
+`execution.Output` is a map containing `content` (string) and `items` (int). The host must mount Flow's reusable template renderer: use `flowtemplate.Bundle(nil)` in a standalone host; srcpack's `terminal.Bundle(nil)` already exposes the same `template.render` capability. `document.Bundle()` remains registered as a no-action compatibility bundle for existing Go hosts, and this workflow does not need `@require document` or a custom Go interpolation action. The package does not include its Flow dependency or install a source loader; `document.Loader()` resolves both embedded files. A larger host may compose this loader with its own namespaced source loader.
 
 For composition inside another declared pipeline, use the public `@document_format()` macro after a **value boundary** (`collect` when upstream is a stream):
 

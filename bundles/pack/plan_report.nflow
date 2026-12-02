@@ -1,8 +1,4 @@
 @description "Pure pack-plan validation and report assembly"
-@include "../../nflows/cli_invocation.nflow" AS cli_invocation
-@symbols plan_command {
-  pack: "pack"
-}
 @symbols output_mode {
   clipboard
   stdout
@@ -43,7 +39,7 @@
     report: {
       schema_version: 1,
       mode: string(plan_mode.plan),
-      command: .command ?? plan_command.pack,
+      command: .command ?? "pack",
       workspace: .stats.directory ?? "",
       profile: .stats.profile ?? "default",
       targets: .pack.targets ?? [],

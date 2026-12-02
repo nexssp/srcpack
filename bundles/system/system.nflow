@@ -100,7 +100,7 @@
 @end
 
 @pipeline usage
-  :cli="usage:Show the complete srcpack command reference"
+  :cli="usage|help:Show the complete srcpack command reference"
   :request-schema=EmptyInput
   cli.restore
   -> system.help
@@ -127,7 +127,7 @@
 @end
 
 @pipeline version
-  :cli="version:Show the srcpack version"
+  :cli="version|--version:Show the srcpack version"
   :request-schema=EmptyInput
   cli.restore
   -> system.version
@@ -136,7 +136,7 @@
 @end
 
 @pipeline list
-  :cli="list:List built-in srcpack profiles"
+  :cli="list|profiles:List built-in srcpack profiles"
   :request-schema=EmptyInput
   cli.restore
   -> system.profiles
@@ -192,7 +192,7 @@
 @end
 
 @pipeline doctor
-  :cli="doctor:Validate the current srcpack configuration"
+  :cli="doctor|validate:Validate the current srcpack configuration"
   :request-schema=EmptyInput
   cli.restore
   -> doctor.pipeline.doctor_audit
@@ -208,7 +208,7 @@
 @end
 
 @pipeline types
-  :cli="types:List file-type aliases"
+  :cli="types|type-list:List file-type aliases"
   :request-schema=EmptyInput
   cli.restore
   -> {

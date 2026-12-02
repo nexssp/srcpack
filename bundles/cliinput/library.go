@@ -8,6 +8,7 @@ import (
 
 	"github.com/nexssp/flow/compiler"
 	"github.com/nexssp/kernel/action"
+	"github.com/nexssp/transport/tcli"
 )
 
 const ID = "srcpack_cli"
@@ -82,6 +83,7 @@ func Bundle(_ map[string]string) compiler.Bundle {
 // to the command pipelines.
 func Restore(ctx context.Context, in map[string]any) (map[string]any, error) {
 	inv, ok := ctx.Value(invocationKey{}).(invocation)
+	cliInvocation, hasCLIInvocation := tcli.InvocationFromContext(ctx)
 	out := make(map[string]any, len(in)+2)
 	derived, _ := in["_derived_request"].(bool)
 	for key, value := range in {
@@ -93,12 +95,20 @@ func Restore(ctx context.Context, in map[string]any) (map[string]any, error) {
 			out[key] = restore(value, inv.marker)
 		}
 	}
-	if ok && !derived {
+	if !derived && (ok || hasCLIInvocation) {
 		if _, present := out["_command"]; !present {
-			out["_command"] = inv.command
+			if hasCLIInvocation {
+				out["_command"] = cliInvocation.Route
+			} else {
+				out["_command"] = inv.command
+			}
 		}
 		if _, present := out["_explicit_pack"]; !present {
-			out["_explicit_pack"] = inv.explicitPack
+			if hasCLIInvocation {
+				out["_explicit_pack"] = cliInvocation.Route == "pack" && cliInvocation.Command != ""
+			} else {
+				out["_explicit_pack"] = inv.explicitPack
+			}
 		}
 	}
 	return out, nil

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nexssp/flow/compiler"
+	flowtemplate "github.com/nexssp/flow/extensions/template"
 	"github.com/nexssp/flow/native"
 	"github.com/nexssp/flow/runner"
 	"github.com/nexssp/kernel/action"
@@ -57,7 +58,7 @@ func TestNFlowBinarySafePassthrough(t *testing.T) {
 				file["content"] = string(raw)
 				return input, nil
 			}).Build()
-			bundles := append(native.Bundles(), document.Bundle(nil), compiler.Bundle{ID: "binary_gate", Libraries: []action.Library{{Name: "binary", Actions: []action.AnyAction{transport}}}})
+			bundles := append(native.Bundles(), flowtemplate.Bundle(nil), document.Bundle(nil), compiler.Bundle{ID: "binary_gate", Libraries: []action.Library{{Name: "binary", Actions: []action.AnyAction{transport}}}})
 			cfg, err := runner.BuildConfig(bundles)
 			if err != nil {
 				t.Fatal(err)

@@ -4,20 +4,19 @@
 @include "pack.nflow"
 @include "tree.nflow"
 @include "../../../nflows/output.nflow"
-@include "../../../nflows/cli_invocation.nflow" AS cli_invocation
 
 { ..., policy: match { _ -> output.pipeline.output_policy } }
 -> {
   policy,
   rendered: match(.command) {
-    cli_invocation.cmd.pack
+    "pack"
     -> match {
       .policy.save_state
       -> pack.pipeline.pack,
       _
       -> pack.pipeline.pack_preview
     },
-    cli_invocation.cmd.tree
+    "tree"
     -> match {
       .policy.save_state
       -> tree.pipeline.tree,

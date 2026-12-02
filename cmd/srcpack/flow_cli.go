@@ -29,49 +29,6 @@ import (
 	"github.com/nexssp/srcpack/nflows"
 )
 
-// commandInvocation bridges argv to NFlow spelling policy. It never interprets
-// a selector or dispatches a command; both are owned by srcpack pipelines.
-func commandInvocation(ctx context.Context, args []string) ([]string, string, bool, error) {
-	source, err := nflows.FS.ReadFile("cli_invocation_entry.nflow")
-	if err != nil {
-		return nil, "", false, err
-	}
-	ctx = compiler.WithSourceLoader(ctx, nflows.Loader())
-	if args == nil {
-		args = []string{}
-	}
-	cfg, err := runner.BuildConfig(native.Bundles())
-	if err != nil {
-		return nil, "", false, err
-	}
-	ex, err := runner.Execute(ctx, cfg, string(source), "cli_invocation_entry.nflow", map[string]any{"args": args})
-	if err != nil {
-		return nil, "", false, err
-	}
-	out, ok := ex.Output.(map[string]any)
-	if !ok {
-		return nil, "", false, fmt.Errorf("CLI invocation pipeline returned %T", ex.Output)
-	}
-	var normalized []string
-	switch values := out["args"].(type) {
-	case []string:
-		normalized = values
-	case []any:
-		for _, value := range values {
-			text, ok := value.(string)
-			if !ok {
-				return nil, "", false, fmt.Errorf("CLI invocation argument has type %T", value)
-			}
-			normalized = append(normalized, text)
-		}
-	default:
-		return nil, "", false, fmt.Errorf("CLI invocation args have type %T", out["args"])
-	}
-	command, _ := out["command"].(string)
-	explicit, _ := out["explicit_pack"].(bool)
-	return normalized, command, explicit, nil
-}
-
 func execute(ctx context.Context, args []string) error {
 	_, err := runCommandEntrypoint(ctx, args)
 	return err
@@ -82,9 +39,8 @@ func runCommandEntrypoint(ctx context.Context, args []string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	normalized, command, explicitPack, err := commandInvocation(ctx, commandArgs)
-	if err != nil {
-		return true, err
+	if len(commandArgs) == 0 {
+		commandArgs = []string{"dashboard"}
 	}
 	ctx, cleanup := packcmd.WithRemoteSession(ctx)
 	defer func() {
@@ -92,14 +48,13 @@ func runCommandEntrypoint(ctx context.Context, args []string) (bool, error) {
 			fmt.Fprintf(os.Stderr, "warning: remote source cleanup: %v\n", cleanupErr)
 		}
 	}()
-	normalized = cliinput.NormalizeFlagNames(normalized)
-	protected, marker := cliinput.ProtectCommas(normalized)
+	commandArgs = cliinput.NormalizeFlagNames(commandArgs)
+	protected, marker := cliinput.ProtectCommas(commandArgs)
 	var transportDiagnostics bytes.Buffer
 	transport := tcli.New(tcli.WithArgs(protected...), tcli.WithExecutable("srcpack"), tcli.WithOutput(os.Stdout, &transportDiagnostics))
-	ctx = cliinput.WithArguments(ctx, normalized)
-	ctx = cliinput.WithRawArguments(ctx, protected[1:])
+	ctx = cliinput.WithArguments(ctx, commandArgs)
+	ctx = cliinput.WithInvocation(ctx, "", false, marker)
 	ctx = cliinput.WithCommandLine(ctx, "srcpack", args)
-	ctx = cliinput.WithInvocation(ctx, command, explicitPack, marker)
 	ctx = systemcmd.WithVersion(ctx, version)
 	ctx = compiler.WithSourceLoader(ctx, nflows.Loader())
 	source, err := nflows.FS.ReadFile("srcpack.nflow")
@@ -123,9 +78,8 @@ type flowDiagnosticOptions struct {
 	cpuProfilePath string
 }
 
-// parseFlowDiagnosticArgs removes host-only profiling flags before srcpack's
-// NFlow CLI normalizer sees them. The original argv is retained separately for
-// command metadata and human-readable summaries.
+// parseFlowDiagnosticArgs removes host-only profiling flags before TCLI binds
+// command input. The original argv is retained for invocation metadata.
 func parseFlowDiagnosticArgs(args []string) ([]string, flowDiagnosticOptions, error) {
 	commandArgs := make([]string, 0, len(args))
 	var options flowDiagnosticOptions

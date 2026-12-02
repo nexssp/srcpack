@@ -69,7 +69,8 @@
 }
 
 @pipeline pack
-  :cli="pack:Package workspace source code as AI context"
+  :cli="pack|p:Package workspace source code as AI context"
+  :cli-root="Package selector-first input as AI context"
   :request-schema=PackInput
   cli.restore
   -> pack_workflow.pipeline.pack_resolve

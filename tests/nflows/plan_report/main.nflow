@@ -15,7 +15,7 @@
   },
   stats: { directory: "/tmp/project", profile: "arch" },
   render: { editor: "markdown", prompt_name: "(none)" },
-  command: plan_report.cli_invocation.cmd.pack, save_view: "",
+  command: "pack", save_view: "",
   io: {
     json: true, check: false, explicit_copy: false, explicit_output: "",
     output_path: "", copy: true, explicit_pack: true, config_path: "", quiet: false

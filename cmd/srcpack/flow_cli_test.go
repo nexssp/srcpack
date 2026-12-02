@@ -328,39 +328,42 @@ func TestFlowCLIPackFailOnCheckDriftReturnsExitCode3(t *testing.T) {
 	}
 }
 
-func TestCommandInvocationNormalizesOnlyCommandSyntax(t *testing.T) {
-	tests := []struct {
-		args, want        []string
-		command           string
-		explicit, handled bool
-	}{
-		{[]string{"p", "a,b#arch"}, []string{"pack", "a,b#arch"}, "pack", false, true},
-		{[]string{"pack", "--copy=false"}, []string{"pack", "--copy=false"}, "pack", true, true},
-		{[]string{"ARCH", "-t", "src"}, []string{"pack", "ARCH", "-t", "src"}, "pack", false, true},
-		{[]string{"up", "--check"}, []string{"update", "--check"}, "update", false, true},
-		{[]string{"help", "init"}, []string{"help", "init"}, "help", false, true},
-		{[]string{"doctor"}, []string{"doctor"}, "doctor", false, true},
-		{nil, []string{"dashboard"}, "dashboard", false, true},
-		{[]string{"--help"}, []string{"usage"}, "usage", false, true},
-		{[]string{"profiles"}, []string{"list"}, "list", false, true},
-		{[]string{"-H", "P", "src#arch@review"}, []string{"help", "pack", "src#arch@review"}, "help", false, true},
-		{[]string{"PACK", "a,b~test#source@prompt"}, []string{"pack", "a,b~test#source@prompt"}, "pack", true, true},
-		{[]string{"unknown#arch", "--copy=false"}, []string{"pack", "unknown#arch", "--copy=false"}, "pack", false, true},
-		{[]string{"--version"}, []string{"version"}, "version", false, true},
-		{[]string{"run-all"}, []string{"update"}, "update", false, true},
-		{[]string{"validate"}, []string{"doctor"}, "doctor", false, true},
-		{[]string{"type-list"}, []string{"types"}, "types", false, true},
-		{[]string{"cookbook"}, []string{"cookbook"}, "cookbook", false, true},
-		{[]string{"skill"}, []string{"skill"}, "skill", false, true},
+func TestFlowCLIBareSelectorUsesPackDefaultRoute(t *testing.T) {
+	root := materializeWorkspace(t, map[string]string{"main.go": "package main\nfunc main() {}\n"})
+	t.Chdir(root)
+	stdout, stderr, err := captureFlowCLIStreams(t, func() error {
+		return execute(context.Background(), []string{"main.go", "--stdout", "--no-start", "--no-end", "--quiet"})
+	})
+	if err != nil {
+		t.Fatalf("selector-first pack route failed: %v; stderr: %s", err, stderr)
 	}
-	for _, tc := range tests {
-		got, cmd, explicit, err := commandInvocation(context.Background(), tc.args)
+	if !strings.Contains(stdout, "func main()") {
+		t.Fatalf("selector-first route did not pack the file:\n%s", stdout)
+	}
+}
+
+func TestFlowCLICommandAliases(t *testing.T) {
+	root := materializeWorkspace(t, map[string]string{
+		"main.go":           "package main\nfunc main() {}\n",
+		"nexss.srcpack.yml": "targets: {}\n",
+	})
+	t.Chdir(root)
+	for _, args := range [][]string{
+		{"p", "main.go", "--stdout", "--no-start", "--no-end", "--quiet"},
+		{"profiles"},
+		{"help"},
+		{"validate"},
+		{"type-list"},
+		{"--version"},
+	} {
+		stdout, stderr, err := captureFlowCLIStreams(t, func() error {
+			return execute(context.Background(), args)
+		})
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("alias %q failed: %v; stderr: %s", args, err, stderr)
 		}
-		handled := true
-		if !reflect.DeepEqual(got, tc.want) || cmd != tc.command || explicit != tc.explicit || handled != tc.handled {
-			t.Fatalf("%v: got %v %q %v %v", tc.args, got, cmd, explicit, handled)
+		if strings.TrimSpace(stdout) == "" {
+			t.Errorf("alias %q produced no output", args)
 		}
 	}
 }

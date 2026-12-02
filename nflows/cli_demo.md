@@ -29,7 +29,7 @@ pack --file go.mod --file README.md --no-tests
 
 ## Lokalny test integracyjny
 
-Adapter pochodzi ze zwykłej zależności `github.com/nexssp/transport v0.19.1`.
+Adapter pochodzi ze zwykłej zależności `github.com/nexssp/transport v0.24.0`.
 Nie wymaga lokalnych zmian transportu ani osobnego checkoutu. Testy CLI:
 
 ```sh

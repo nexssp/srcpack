@@ -103,6 +103,10 @@ func WithInputSchemas(ctx context.Context, schemas map[string]tcli.CLIRequestSch
 // errors here because tcli will reject them before invoking a domain action.
 func OrderedFieldValues(ctx context.Context, schemaName string, fields ...string) []FieldValue {
 	args, hasArgs := ctx.Value(rawArgumentsKey{}).([]string)
+	if !hasArgs {
+		invocation, ok := tcli.InvocationFromContext(ctx)
+		args, hasArgs = invocation.Args, ok
+	}
 	schemas, hasSchemas := ctx.Value(inputSchemasKey{}).(map[string]tcli.CLIRequestSchema)
 	if !hasArgs || !hasSchemas {
 		return nil

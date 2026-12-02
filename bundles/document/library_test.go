@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/nexssp/flow/compiler"
+	flowtemplate "github.com/nexssp/flow/extensions/template"
 	"github.com/nexssp/flow/native"
 	"github.com/nexssp/flow/runner"
 	"github.com/nexssp/kernel/xtest/ktest"
@@ -23,7 +24,7 @@ func TestBundleRetainsCompatibilityWithoutActions(t *testing.T) {
 }
 
 func TestInterpolationPipelinePreservesSinglePassAndBytes(t *testing.T) {
-	cfg, err := runner.BuildConfig(native.Bundles())
+	cfg, err := runner.BuildConfig(append(native.Bundles(), flowtemplate.Bundle(nil)))
 	ktest.RequireNoError(t, err)
 	ctx := compiler.WithSourceLoader(context.Background(), Loader())
 	source := `@include "document.nflow" AS document

@@ -60,7 +60,7 @@
 @end
 
 @pipeline update
-  :cli="update:Regenerate every configured target"
+  :cli="update|up|run-all:Regenerate every configured target"
   :request-schema=UpdateInput
   cli.restore
   -> updatecmd.targets

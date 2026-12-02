@@ -81,8 +81,10 @@
     !.config.no_header && !.config.no_end && .end != "" ? [{ parts: [{ text: .end, values, expand: true }] }] : []
     ) }
   -> interpolation.pipeline.document_interpolate
-  -> {
-    content: reduce(.blocks, #acc + #, ""),
-    items: len(.blocks)
-  }
+  -> { blocks, items: len(.blocks) } as assembled
+  -> template.render (
+    template: "{{range .blocks}}{{.}}{{end}}",
+    variables: assembled
+  )
+  -> { content: ., items: assembled.items }
 @end
