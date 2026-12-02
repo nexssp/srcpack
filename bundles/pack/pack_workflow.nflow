@@ -65,8 +65,8 @@
       -> pipeline.pack_preview
     }
   }
-  -> { ..., stats_result: match { _ -> { records, config: .stats } -> packcmd.statistics } }
-  -> { ..., rendered: match { _ -> { records: .stats_result.records, config: .render } -> render.pipeline.render_document_input_pipeline } }
+  -> { policy, stats, command, render, stats_result: match { _ -> { records, config: .stats } -> packcmd.statistics } }
+  -> { policy, stats, command, rendered: match { _ -> { records: .stats_result.records, config: .render } -> render.pipeline.render_document_input_pipeline } }
   -> { policy, content: .policy.json ? toJSON({
       schema_version: 1,
       command: .stats.command_line ?? "",
