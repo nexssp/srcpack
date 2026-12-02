@@ -7,8 +7,10 @@ import (
 )
 
 var (
-	goFuncRe = regexp.MustCompile(`^func\s+(?:\(([^)]*)\)\s+)?([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*(.*)$`)
-	tsFuncRe = regexp.MustCompile(`^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*(?::\s*([^{]+))?`)
+	goFuncRe               = regexp.MustCompile(`^func\s+(?:\(([^)]*)\)\s+)?([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*(.*)$`)
+	tsFuncRe               = regexp.MustCompile(`^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*(?::\s*([^{]+))?`)
+	rustVisibilityPrefixRe = regexp.MustCompile(`^([ \t]*)pub(?:\([^)]*\))?[ \t]+`)
+	rustFunctionPrefixRe   = regexp.MustCompile(`^([ \t]*(?:(?:async|const|unsafe)[ \t]+|extern(?:[ \t]+"[^"]+")?[ \t]+)*)fn[ \t]+`)
 )
 
 func DensifySnippets(lang string, snippets []string) string {
@@ -252,7 +254,10 @@ func denseTS(s string) string {
 }
 
 func denseRust(s string) string {
-	s = strings.ReplaceAll(s, "pub ", "")
-	s = strings.ReplaceAll(s, "fn ", "")
-	return s
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		line = rustVisibilityPrefixRe.ReplaceAllString(line, "$1")
+		lines[i] = rustFunctionPrefixRe.ReplaceAllString(line, "$1")
+	}
+	return strings.Join(lines, "\n")
 }
