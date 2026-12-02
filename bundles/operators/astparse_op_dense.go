@@ -234,7 +234,9 @@ func extractGoInterfaceMethods(body string) []string {
 func denseTS(s string) string {
 	if m := tsFuncRe.FindStringSubmatch(s); m != nil {
 		name := m[1]
-		args := normalizeArgs(m[2])
+		// Keep TypeScript parameter syntax intact: the Go-oriented normalizer
+		// splits on commas and spaces that may belong to nested generic types.
+		args := strings.TrimSpace(m[2])
 		ret := m[3]
 		if ret != "" {
 			ret = strings.TrimSpace(ret)

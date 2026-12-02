@@ -2,6 +2,7 @@ package operators_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,6 +134,38 @@ func TestSource_MaxTokensCountsSelectedLineRange(t *testing.T) {
 		t.Fatalf("source emitted %d records, want one selected line", len(collected))
 	}
 	ktest.RequireEqual(t, string(collected[0].Content), "line")
+}
+
+func TestSource_FileCountBudgetRejects513thSelectedFileAcrossTargets(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 257 {
+		writeFile(t, dir, filepath.Join("first", fmt.Sprintf("file%03d.go", i)), "package p\n")
+	}
+	for i := range 256 {
+		writeFile(t, dir, filepath.Join("second", fmt.Sprintf("file%03d.go", i)), "package p\n")
+	}
+	t.Chdir(dir)
+
+	stream, err := operators.SourceOperator().DoStreamAny(context.Background(), operators.PackConfig{
+		Targets: []string{"first", "second"},
+	})
+	ktest.RequireNoError(t, err)
+
+	emitted := 0
+	var streamErr error
+	stream(func(item any, itemErr error) bool {
+		if itemErr != nil {
+			streamErr = itemErr
+			return false
+		}
+		if _, ok := item.(operators.ParsedFile); !ok {
+			t.Fatalf("unexpected item type %T", item)
+		}
+		emitted++
+		return true
+	})
+	ktest.RequireEqual(t, emitted, 512)
+	ktest.RequireErrorContains(t, streamErr, "file limit of 512")
 }
 
 func TestSource_OmittedFilesDoNotConsumeFileCountLimit(t *testing.T) {

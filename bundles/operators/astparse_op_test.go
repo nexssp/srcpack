@@ -82,6 +82,32 @@ func TestASTParse_PythonArchUsesStubSyntax(t *testing.T) {
 	}
 }
 
+func TestASTParse_JavaScriptESModuleExportsAreExtracted(t *testing.T) {
+	const source = `export function createApplication() { return {} }
+export const createRouter = (prefix) => { return prefix }
+function internalOnly() {}
+`
+	file := operators.ParsedFile{
+		FileMeta: mustMeta("index.js", "javascript"),
+		Content:  []byte(source),
+		ParseOptions: operators.ParseOptions{
+			OnlySig:      true,
+			ExportedOnly: true,
+		},
+		ParseOptionsSet: true,
+	}
+
+	combined := combinedContent(runASTParse(t, file))
+	for _, want := range []string{"export function createApplication() {}", "export const createRouter = (prefix) => {}"} {
+		if !strings.Contains(combined, want) {
+			t.Errorf("JavaScript architecture output missing %q:\n%s", want, combined)
+		}
+	}
+	if strings.Contains(combined, "internalOnly") || strings.Contains(combined, "return prefix") {
+		t.Errorf("JavaScript architecture output leaked an unexported declaration or body:\n%s", combined)
+	}
+}
+
 func TestASTParse_ImplKeepsUnexported(t *testing.T) {
 	file := operators.ParsedFile{
 		FileMeta: mustMeta("sample.go", "go"),

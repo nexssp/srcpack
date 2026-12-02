@@ -11,6 +11,26 @@ import (
 	ignore "github.com/sabhiram/go-gitignore"
 )
 
+var sourceCodeExtensions = map[string]bool{
+	".go": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true,
+	".ts": true, ".tsx": true, ".py": true, ".pyi": true, ".rs": true,
+	".php": true, ".zig": true, ".svelte": true, ".vue": true, ".nflow": true,
+	".c": true, ".h": true, ".cc": true, ".cpp": true, ".cxx": true,
+	".hh": true, ".hpp": true, ".hxx": true, ".java": true, ".kt": true,
+	".kts": true, ".scala": true, ".sc": true, ".cs": true, ".fs": true,
+	".fsx": true, ".vb": true, ".swift": true, ".m": true, ".mm": true,
+	".rb": true, ".rake": true, ".gemspec": true, ".dart": true, ".lua": true,
+	".pl": true, ".pm": true, ".r": true, ".jl": true, ".ex": true,
+	".exs": true, ".erl": true, ".hrl": true, ".hs": true, ".lhs": true,
+	".ml": true, ".mli": true, ".clj": true, ".cljs": true, ".cljc": true,
+	".groovy": true, ".gradle": true, ".sh": true, ".bash": true,
+	".zsh": true, ".fish": true, ".ps1": true, ".psm1": true, ".bat": true,
+	".cmd": true, ".sql": true, ".proto": true, ".thrift": true,
+	".graphql": true, ".gql": true, ".prisma": true, ".tf": true,
+	".hcl": true, ".nix": true, ".html": true, ".htm": true, ".css": true,
+	".scss": true, ".sass": true, ".less": true, ".astro": true,
+}
+
 // changeFilter selects a candidate path by Git membership or incremental state.
 // Git is authoritative when active; state is consulted only otherwise.
 type changeFilter struct {
@@ -48,6 +68,9 @@ type sourceFileFilter struct {
 	examples   []string
 	guardrails *Guardrails
 	changes    *changeFilter
+	sourceOnly bool
+	// skipRawBinary applies to directory walks; literal raw-file selectors preserve bytes.
+	skipRawBinary bool
 }
 
 // SourceFilePolicy applies the packer's ignore and file-exclusion rules for one root.
@@ -113,6 +136,9 @@ func (f sourceFileFilter) Decide(
 			OmitReason: reason,
 		}, nil)
 	}
+	if f.sourceOnly && !sourceProfileIncludesFile(path, relPath, cfg, f.extensions) {
+		return info, false, true
+	}
 
 	if err := f.guardrails.CheckFile(path, info); err != nil {
 		var zero ParsedFile
@@ -122,6 +148,21 @@ func (f sourceFileFilter) Decide(
 		return info, false, true
 	}
 	return info, true, true
+}
+
+func sourceProfileCodeOnly(profile string) bool {
+	switch strings.ToLower(strings.TrimSpace(profile)) {
+	case "source", "src", "sources", "full", "impl", "implementation", "review", "logic",
+		"with-tests", "withtests", "test", "tests":
+		return true
+	default:
+		return false
+	}
+}
+
+func sourceProfileIncludesFile(path, relPath string, cfg PackConfig, extensions map[string]bool) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return sourceCodeExtensions[ext] || extensions[ext] || (cfg.IncludeConfig && isConfigContextFile(relPath))
 }
 
 // buildChangeFilter consumes the Repo-selected handoff from NFlow. Direct Go

@@ -161,6 +161,29 @@ func TestFlowCLIPackWarnsWhenOnlyBinaryFilesAreSelected(t *testing.T) {
 	}
 }
 
+func TestFlowCLIPackWarnsWhenJavaScriptSignaturesAreUnsupported(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "index.js"), []byte("var createApplication = function() { return {}; };\nmodule.exports = createApplication;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	_, stderr, err := captureFlowCLIStreams(t, func() error {
+		return execute(context.Background(), []string{"pack", "--file", "index.js", "--profile", "arch", "--stdout", "--quiet"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"JavaScript", "CommonJS", "#source"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("JavaScript signature warning missing %q; stderr: %s", want, stderr)
+		}
+	}
+	if !strings.Contains(stderr, "1 JavaScript file(s)") {
+		t.Fatalf("JavaScript signature warning did not report the matched file count: %s", stderr)
+	}
+}
+
 func TestFlowCLIPackMasksSecretsByDefault(t *testing.T) {
 	secret := "sk-proj-" + strings.Repeat("R", 40)
 	root := t.TempDir()

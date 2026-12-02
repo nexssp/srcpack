@@ -107,9 +107,29 @@ Profiles control how much source goes into the package. These descriptions match
 | `compact` | Trimmed exported signatures, without bodies or comments. | Keeping structural context small. |
 | `dense` | Exported signatures in compressed, signature-oriented output; no bodies or comments. | Very compact structural context. |
 
-These profiles skip generated and dependency files, along with example directories, by default. `source` means full selected non-test source, not every file in a repository. Use `srcpack list` to see built-in profiles and `srcpack info NAME` to inspect one. A selector’s `#profile` can be mixed with other profiles in the same command; `-p/--profile` supplies a default for the whole run.
+Signature extraction is supported for these languages and file extensions:
 
-Use `--include-config` when a code map needs build, tooling, or CI context. It adds curated config and manifest files as raw text, with detected secret-like values masked; `.env` variants and common credential/private-key files remain excluded, even when explicitly selected. Secret masking is enabled by default; `--mask`/`--mask-secrets` keep it on, while `--no-mask` disables it. Masking is best-effort, not a guarantee that arbitrary secrets will be detected. A genuinely sliced file includes its inclusive 1-based source range in the path header, such as `## internal/auth/service.go:80-140`; whole files keep the clean `## internal/auth/service.go` header, and one-line slices use `:N`. The range is available as `${SOURCE_RANGE}` in custom `file_start` templates. Structured source records retain complete `line_spans`, `symbol_spans`, and commit-pinned `source_url` provenance; `${SOURCE_URL}` is available to custom templates that need a clickable citation. Coordinates are per-file, never positions in the concatenated pack. GitHub links keep their required `#Lx-Ly` anchor syntax. Go signature profiles also include original declaration spans in `symbols`.
+| Language | Extensions |
+|---|---|
+| Go | `.go` |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` |
+| TypeScript | `.ts`, `.tsx` |
+| Python | `.py` |
+| Rust | `.rs` |
+| PHP | `.php` |
+| Svelte | `.svelte` |
+| Vue | `.vue` |
+| Zig | `.zig` |
+
+The JavaScript signature extractor recognizes ECMAScript `export` declarations; CommonJS `module.exports` and `exports.*` patterns may not produce signatures. If a signature profile reports that no JavaScript signatures were emitted, use `#source` to include full file bodies. Signature extraction is parser-specific; the table describes languages with supported signature extraction, not every source language that can be packed as text.
+
+Directory scans using `source`, `impl`, or `with-tests` include recognized source-code extensions by default; documentation and configuration files are excluded. Use an explicit file selector or `--ext` to include another extension. Generated and dependency files, along with example directories, are also skipped by default. `source` means full selected non-test source, not every file in a repository. Use `srcpack list` to see built-in profiles and `srcpack info NAME` to inspect one. A selector’s `#profile` can be mixed with other profiles in the same command; `-p/--profile` supplies a default for the whole run.
+
+Use `--include-config` when a code map needs build, tooling, or CI context. It adds curated config and manifest files as raw text, with detected secret-like values masked; `.env` variants and common credential/private-key files remain excluded, even when explicitly selected. This option does not add documentation files. Secret masking is enabled by default; `--mask`/`--mask-secrets` keep it on, while `--no-mask` disables it. Masking is best-effort, not a guarantee that arbitrary secrets will be detected. A genuinely sliced file includes its inclusive 1-based source range in the path header, such as `## internal/auth/service.go:80-140`; whole files keep the clean `## internal/auth/service.go` header, and one-line slices use `:N`. The range is available as `${SOURCE_RANGE}` in custom `file_start` templates. Structured source records retain complete `line_spans`, `symbol_spans`, and commit-pinned `source_url` provenance; `${SOURCE_URL}` is available to custom templates that need a clickable citation. Coordinates are per-file, never positions in the concatenated pack. GitHub links keep their required `#Lx-Ly` anchor syntax. Go signature profiles also include original declaration spans in `symbols`.
+
+### Selection limits
+
+Each pack selection is limited to 512 included files and, by default, about 1.1 million estimated source tokens. `--max-tokens` can raise the token estimate limit; the file-count limit is fixed. These guardrails limit selected input but are not a hard process-memory ceiling, so keep very large selections narrow.
 
 ## 20 useful commands before you configure anything
 

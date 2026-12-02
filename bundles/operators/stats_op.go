@@ -89,8 +89,13 @@ func StatsCollectWithContext(ctx context.Context, cfg StatsCollectConfig) action
 				return
 			}
 
-			if stats.FileCount == 0 && !cfg.TreeOnly {
-				fmt.Fprintln(os.Stderr, "Warning: no source files were included. Check the selected paths and filters; binary files are skipped.")
+			jsFilesWithoutSignatures := javascriptSignatureMissCount(files)
+			if !cfg.TreeOnly {
+				if jsFilesWithoutSignatures > 0 {
+					fmt.Fprintf(os.Stderr, "Warning: %d JavaScript file(s) matched, but none produced signatures for the selected signature profile. The extractor recognizes ES module exports; CommonJS exports may be omitted. Try `#source` to include full source.\n", jsFilesWithoutSignatures)
+				} else if stats.FileCount == 0 {
+					fmt.Fprintln(os.Stderr, "Warning: no source files were included. Check the selected paths and filters; binary files are skipped.")
+				}
 			}
 
 			if !cfg.Quiet {
@@ -130,6 +135,24 @@ func StatsCollectWithContext(ctx context.Context, cfg StatsCollectConfig) action
 			}
 		}
 	}
+}
+
+func javascriptSignatureMissCount(files []ParsedFile) int {
+	matched, emitted := 0, 0
+	for i := range files {
+		file := &files[i]
+		if file.Omitted || file.Lang != "javascript" || !file.ParseOptions.OnlySig {
+			continue
+		}
+		matched++
+		if len(file.Content) > 0 || len(file.Snippets) > 0 {
+			emitted++
+		}
+	}
+	if matched == 0 || emitted > 0 {
+		return 0
+	}
+	return matched
 }
 
 func collectStatsRecords(ctx context.Context, up iter.Seq2[any, error]) ([]any, error) {

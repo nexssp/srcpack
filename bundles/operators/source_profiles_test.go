@@ -168,6 +168,89 @@ func TestSource_ProfileNoTestsExplicitOverrides(t *testing.T) {
 	}
 }
 
+func TestSource_SourceProfilesSelectCodeAndKeepConfigOptIn(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"src/main.go":                   "package main\nfunc main() {}\n",
+		"src/client.mjs":                "export function start() {}\n",
+		"scripts/build.sh":              "#!/bin/sh\necho build\n",
+		"README.md":                     "Project documentation\n",
+		"History.md":                    "Release history\n",
+		"LICENSE":                       "License text\n",
+		".editorconfig":                 "root = true\n",
+		".github/workflows/ci.yml":      "name: CI\n",
+		"package.json":                  `{"name":"sample"}`,
+		".github/ISSUE_TEMPLATE/bug.md": "Issue template\n",
+	} {
+		writeFile(t, root, name, content)
+	}
+	t.Chdir(root)
+
+	for _, profile := range []string{"source", "impl", "with-tests"} {
+		t.Run(profile, func(t *testing.T) {
+			files := collectSource(t, operators.PackConfig{
+				Targets:        []string{"."},
+				TargetProfiles: map[string]string{root: profile},
+			})
+			included := includedSourcePaths(files)
+			for _, want := range []string{"src/main.go", "src/client.mjs", "scripts/build.sh"} {
+				if !included[want] {
+					t.Errorf("profile %s omitted source file %q", profile, want)
+				}
+			}
+			for _, excluded := range []string{"README.md", "History.md", "LICENSE", ".editorconfig", ".github/workflows/ci.yml", "package.json", ".github/ISSUE_TEMPLATE/bug.md"} {
+				if included[excluded] {
+					t.Errorf("profile %s included non-source file %q by default", profile, excluded)
+				}
+			}
+		})
+	}
+
+	withConfig := collectSource(t, operators.PackConfig{
+		Targets:        []string{"."},
+		TargetProfiles: map[string]string{root: "source"},
+		IncludeConfig:  true,
+	})
+	included := includedSourcePaths(withConfig)
+	for _, want := range []string{".editorconfig", ".github/workflows/ci.yml", "package.json"} {
+		if !included[want] {
+			t.Errorf("--include-config omitted curated config %q", want)
+		}
+	}
+	for _, excluded := range []string{"README.md", "History.md", "LICENSE", ".github/ISSUE_TEMPLATE/bug.md"} {
+		if included[excluded] {
+			t.Errorf("--include-config included non-curated documentation %q", excluded)
+		}
+	}
+
+	explicit := collectSource(t, operators.PackConfig{
+		Targets:        []string{"README.md"},
+		TargetProfiles: map[string]string{filepath.Join(root, "README.md"): "source"},
+	})
+	if len(includedSourcePaths(explicit)) != 1 || !includedSourcePaths(explicit)["README.md"] {
+		t.Fatalf("explicit README selector was filtered out: %#v", explicit)
+	}
+
+	customExt := collectSource(t, operators.PackConfig{
+		Targets:        []string{"."},
+		TargetProfiles: map[string]string{root: "source"},
+		Ext:            "md",
+	})
+	if !includedSourcePaths(customExt)["README.md"] {
+		t.Fatal("explicit --ext md did not include Markdown source")
+	}
+}
+
+func includedSourcePaths(files []operators.ParsedFile) map[string]bool {
+	included := make(map[string]bool, len(files))
+	for _, file := range files {
+		if !file.Omitted {
+			included[filepath.ToSlash(file.RelPath)] = true
+		}
+	}
+	return included
+}
+
 func TestSource_SkipsBinaryContentEvenWithTextExtension(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "main.go", "package main\n")
@@ -176,17 +259,21 @@ func TestSource_SkipsBinaryContentEvenWithTextExtension(t *testing.T) {
 	writeFile(t, root, "data/invalid-utf8.txt", []byte{0xff, 0xfe, 'x'})
 	t.Chdir(root)
 
-	files := collectSource(t, operators.PackConfig{Targets: []string{"."}})
-	for _, file := range files {
-		if file.Omitted {
-			continue
-		}
-		if filepath.ToSlash(file.RelPath) != "main.go" {
-			t.Errorf("binary file %q was included", file.RelPath)
-		}
-		if strings.ContainsRune(string(file.Content), '\x00') {
-			t.Errorf("binary NUL byte was emitted from %q", file.RelPath)
-		}
+	for _, editor := range []string{"markdown", "raw"} {
+		t.Run(editor, func(t *testing.T) {
+			files := collectSource(t, operators.PackConfig{Targets: []string{"."}, Editor: editor})
+			for _, file := range files {
+				if file.Omitted {
+					continue
+				}
+				if filepath.ToSlash(file.RelPath) != "main.go" {
+					t.Errorf("binary file %q was included with %s editor", file.RelPath, editor)
+				}
+				if strings.ContainsRune(string(file.Content), '\x00') {
+					t.Errorf("binary NUL byte was emitted from %q with %s editor", file.RelPath, editor)
+				}
+			}
+		})
 	}
 }
 

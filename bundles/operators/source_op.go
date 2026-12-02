@@ -153,6 +153,7 @@ func SourceOperator() action.AnyStreamAction {
 				}
 				targetConfig := cfg
 				targetConfig.NoTests = profileNoTests(cfg, profile)
+				sourceOnly := sourceProfileCodeOnly(profile)
 				targetMatcher := matcher
 				if targetExclude := targetOption(cfg.TargetExcludes, absPath, absSelectorPath); targetExclude != "" {
 					excludes := cfg.Exclude
@@ -196,7 +197,7 @@ func SourceOperator() action.AnyStreamAction {
 						walkMatcher = buildIgnoreMatcher(walkRoot, excludes)
 					}
 
-					walkFilters := sourceFileFilter{matcher: walkMatcher, extensions: extensions, examples: examples, guardrails: guardrails, changes: filter}
+					walkFilters := sourceFileFilter{matcher: walkMatcher, extensions: extensions, examples: examples, guardrails: guardrails, changes: filter, sourceOnly: sourceOnly, skipRawBinary: true}
 					repoRoot, repoFiles, inRepository, listErr := repositoryFiles.list(ctx, absPath)
 					if listErr != nil {
 						var zero ParsedFile
@@ -346,7 +347,7 @@ func visitFile(
 		var zero ParsedFile
 		return yield(zero, fmt.Errorf("read %q: %w", path, readErr))
 	}
-	if isBinaryContent(content) && canonicalEditor(cfg.Editor) != editorRaw {
+	if isBinaryContent(content) && (canonicalEditor(cfg.Editor) != editorRaw || filters.skipRawBinary) {
 		return true
 	}
 	if cfg.NoTests && detectLang(path) == "rust" {
@@ -695,7 +696,7 @@ func detectLang(path string) string {
 		return "go"
 	case ".ts", ".tsx":
 		return "typescript"
-	case ".js", ".jsx":
+	case ".js", ".jsx", ".mjs", ".cjs":
 		return "javascript"
 	case ".py":
 		return "python"
