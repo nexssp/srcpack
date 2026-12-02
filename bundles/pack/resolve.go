@@ -142,10 +142,12 @@ func finishResolution(ctx context.Context, cli cliOptions, startedAt time.Time, 
 		NoPrompt:    opts.NoPrompt,
 		NoStart:     opts.NoStart,
 		NoEnd:       opts.NoEnd,
-		Tree:        opts.Tree,
-		FullTree:    opts.FullTree,
-		TreeFiles:   opts.TreeFiles,
-		TreeDepth:   strconv.Itoa(depth),
+		// Tree-only stats already return the requested tree as a synthetic file.
+		// Do not make the renderer generate a second tree from that file.
+		Tree:      opts.Tree && !opts.TreeOnly,
+		FullTree:  opts.FullTree && !opts.TreeOnly,
+		TreeFiles: opts.TreeFiles,
+		TreeDepth: strconv.Itoa(depth),
 	}
 
 	return out, nil
