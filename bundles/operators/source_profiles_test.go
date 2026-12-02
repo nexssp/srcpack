@@ -1,0 +1,215 @@
+package operators_test
+
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/nexssp/srcpack/bundles/operators"
+)
+
+func TestSource_ProfileCommentsMatchDocumentedDefaults(t *testing.T) {
+	root := t.TempDir()
+	const source = "package sample\n\n// PROFILE_API_COMMENT\nfunc Public() string { return \"PROFILE_IMPL_BODY\" }\n"
+	writeFile(t, root, "api.go", source)
+	t.Chdir(root)
+
+	for _, tc := range []struct {
+		profile     string
+		wantComment bool
+		wantBody    bool
+	}{
+		{profile: "api", wantComment: true},
+		{profile: "arch"},
+		{profile: "impl", wantBody: true},
+	} {
+		t.Run(tc.profile, func(t *testing.T) {
+			files := collectSource(t, operators.PackConfig{
+				Targets:        []string{"."},
+				TargetProfiles: map[string]string{root: tc.profile},
+			})
+			if len(files) != 1 {
+				t.Fatalf("source emitted %d files, want one", len(files))
+			}
+			parsed := runASTParse(t, files[0])
+			got := combinedContent(parsed)
+			if strings.Contains(got, "PROFILE_API_COMMENT") != tc.wantComment {
+				t.Errorf("profile %s comment presence = %t, want %t:\n%s", tc.profile, strings.Contains(got, "PROFILE_API_COMMENT"), tc.wantComment, got)
+			}
+			if strings.Contains(got, "PROFILE_IMPL_BODY") != tc.wantBody {
+				t.Errorf("profile %s body presence = %t, want %t:\n%s", tc.profile, strings.Contains(got, "PROFILE_IMPL_BODY"), tc.wantBody, got)
+			}
+		})
+	}
+}
+
+func TestSource_ImplStripsCommentsAcrossSupportedLanguages(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"go/service.go":         "package service\n// IMPL_COMMENT_GO\nfunc Run() string { return \"IMPL_BODY_GO\" }\n",
+		"python/service.py":     "# IMPL_COMMENT_PY\ndef run():\n    return 'IMPL_BODY_PY'\n",
+		"rust/src/lib.rs":       "// IMPL_COMMENT_RS\npub fn run() -> &'static str { \"IMPL_BODY_RS\" }\n",
+		"typescript/service.ts": "// IMPL_COMMENT_TS\nexport function run(): string { return 'IMPL_BODY_TS'; }\n",
+		"php/Service.php":       "<?php\n// IMPL_COMMENT_PHP\nfunction run() { return 'IMPL_BODY_PHP'; }\n",
+	} {
+		writeFile(t, root, name, content)
+	}
+	t.Chdir(root)
+
+	files := collectSource(t, operators.PackConfig{
+		Targets:        []string{"."},
+		TargetProfiles: map[string]string{root: "impl"},
+	})
+	parsed := make(map[string]string, len(files))
+	for _, file := range files {
+		items := runASTParse(t, file)
+		parsed[filepath.ToSlash(file.RelPath)] = combinedContent(items)
+	}
+	for _, lang := range []string{"GO", "PY", "RS", "TS", "PHP"} {
+		if strings.Contains(strings.Join(mapValues(parsed), "\n"), "IMPL_COMMENT_"+lang) {
+			t.Errorf("impl profile retained %s comments", lang)
+		}
+		if !strings.Contains(strings.Join(mapValues(parsed), "\n"), "IMPL_BODY_"+lang) {
+			t.Errorf("impl profile lost %s implementation body", lang)
+		}
+	}
+}
+
+func TestSource_ProfileTestFileDefaultsAcrossLanguages(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"go/service.go":                           "package service\nfunc Run() {}\n",
+		"go/service_test.go":                      "package service\nfunc TestGoProfileMarker() {}\n",
+		"python/service.py":                       "def run():\n    return True\n",
+		"python/test_service.py":                  "def test_python_profile_marker():\n    pass\n",
+		"python/tests/conftest.py":                "PYTHON_TEST_DIRECTORY_MARKER = True\n",
+		"rust/src/lib.rs":                         "pub fn run() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn rust_inline_profile_marker() {}\n}\n",
+		"rust/tests/integration.rs":               "fn rust_path_profile_marker() {}\n",
+		"typescript/service.ts":                   "export function run() {}\n",
+		"typescript/service.test.ts":              "export const TYPESCRIPT_TEST_PROFILE_MARKER = true;\n",
+		"typescript/__tests__/service-support.ts": "export const TYPESCRIPT_TEST_DIRECTORY_MARKER = true;\n",
+		"php/Service.php":                         "<?php\nfunction run() {}\n",
+		"php/tests/ServiceTest.php":               "<?php\nfunction php_test_profile_marker() {}\n",
+	} {
+		writeFile(t, root, name, content)
+	}
+	t.Chdir(root)
+
+	for _, profile := range []string{"source", "impl", "with-tests"} {
+		t.Run(profile, func(t *testing.T) {
+			files := collectSource(t, operators.PackConfig{
+				Targets:        []string{"."},
+				TargetProfiles: map[string]string{root: profile},
+			})
+			included := make(map[string]bool)
+			var combined strings.Builder
+			for _, file := range files {
+				if file.Omitted {
+					continue
+				}
+				included[filepath.ToSlash(file.RelPath)] = true
+				parsed := runASTParse(t, file)
+				combined.WriteString(combinedContent(parsed))
+			}
+			wantTests := profile == "with-tests"
+			for _, testPath := range []string{
+				"go/service_test.go",
+				"python/test_service.py",
+				"python/tests/conftest.py",
+				"rust/tests/integration.rs",
+				"typescript/service.test.ts",
+				"typescript/__tests__/service-support.ts",
+				"php/tests/ServiceTest.php",
+			} {
+				if included[testPath] != wantTests {
+					t.Errorf("profile %s includes %s = %t, want %t", profile, testPath, included[testPath], wantTests)
+				}
+			}
+			inlineRustTest := strings.Contains(combined.String(), "rust_inline_profile_marker")
+			if inlineRustTest != wantTests {
+				t.Errorf("profile %s includes Rust #[cfg(test)] item = %t, want %t", profile, inlineRustTest, wantTests)
+			}
+		})
+	}
+}
+
+func TestSource_ProfileNoTestsExplicitOverrides(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "main.go", "package main\n")
+	writeFile(t, root, "main_test.go", "package main\nfunc TestProfileOverride() {}\n")
+	t.Chdir(root)
+
+	for _, tc := range []struct {
+		name      string
+		profile   string
+		noTests   bool
+		wantTests bool
+	}{
+		{name: "tests opts source in", profile: "source", noTests: false, wantTests: true},
+		{name: "no-tests opts with-tests out", profile: "with-tests", noTests: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := collectSource(t, operators.PackConfig{
+				Targets:         []string{"."},
+				TargetProfiles:  map[string]string{root: tc.profile},
+				NoTestsOverride: &tc.noTests,
+			})
+			included := false
+			for _, file := range files {
+				if !file.Omitted && filepath.ToSlash(file.RelPath) == "main_test.go" {
+					included = true
+				}
+			}
+			if included != tc.wantTests {
+				t.Fatalf("profile %s includes tests = %t, want %t", tc.profile, included, tc.wantTests)
+			}
+		})
+	}
+}
+
+func TestSource_SkipsBinaryContentEvenWithTextExtension(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "main.go", "package main\n")
+	writeFile(t, root, "media/logo.ai", []byte("%PDF\x00binary illustrator payload"))
+	writeFile(t, root, "data/embedded.txt", []byte("text before\x00binary payload"))
+	writeFile(t, root, "data/invalid-utf8.txt", []byte{0xff, 0xfe, 'x'})
+	t.Chdir(root)
+
+	files := collectSource(t, operators.PackConfig{Targets: []string{"."}})
+	for _, file := range files {
+		if file.Omitted {
+			continue
+		}
+		if filepath.ToSlash(file.RelPath) != "main.go" {
+			t.Errorf("binary file %q was included", file.RelPath)
+		}
+		if strings.ContainsRune(string(file.Content), '\x00') {
+			t.Errorf("binary NUL byte was emitted from %q", file.RelPath)
+		}
+	}
+}
+
+func TestSource_PreservesUTF8AtBinaryDetectionBoundary(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "main.go", "package main\n")
+	content := append(bytes.Repeat([]byte{' '}, (8<<10)-1), []byte("// valid Unicode: é\npackage main\n")...)
+	writeFile(t, root, "unicode.go", content)
+	t.Chdir(root)
+
+	files := collectSource(t, operators.PackConfig{Targets: []string{"."}})
+	for _, file := range files {
+		if !file.Omitted && filepath.ToSlash(file.RelPath) == "unicode.go" {
+			return
+		}
+	}
+	t.Fatal("valid UTF-8 source was classified as binary")
+}
+
+func mapValues(values map[string]string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		out = append(out, value)
+	}
+	return out
+}

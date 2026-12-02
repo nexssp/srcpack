@@ -22,8 +22,6 @@ const (
 	outputFieldColor   = "color"
 )
 
-// OutputPolicy describes the already-resolved output behavior. Actions execute
-// the selected operation; they do not choose which operations are appropriate.
 type OutputPolicy struct {
 	Mode            string `json:"mode"`
 	SaveState       bool   `json:"save_state"`
@@ -36,7 +34,6 @@ type OutputPolicy struct {
 	StartedAt       int64  `json:"started_at"`
 }
 
-// OutputEnvelope carries the content and policy through output actions.
 type OutputEnvelope struct {
 	Policy        OutputPolicy `json:"policy"`
 	Content       string       `json:"content"`
@@ -46,13 +43,10 @@ type OutputEnvelope struct {
 	ReportSuffix  string       `json:"report_suffix,omitempty"`
 }
 
-// joinOutputAction retains empty-stream information without changing content.
 func joinOutputAction(_ context.Context, files []fs.FileContent) (map[string]any, error) {
 	return map[string]any{outputFieldContent: JoinRendered(files), "items": len(files)}, nil
 }
 
-// Flow predicates address JSON field names. Return explicit maps, not nested Go
-// structs (expr does not apply json tags when traversing nested struct values).
 func outputEffect(name string, effect func(context.Context, OutputEnvelope) (OutputEnvelope, error)) action.AnyAction {
 	return action.New(name, func(ctx context.Context, input OutputEnvelope) (map[string]any, error) {
 		out, err := effect(ctx, input)
@@ -71,7 +65,6 @@ func outputEffect(name string, effect func(context.Context, OutputEnvelope) (Out
 	}).Build()
 }
 
-// OutputActions exposes output effects and their data-only rendering adapter.
 func OutputActions() []action.AnyAction {
 	return outputActionsWithClipboardWriter(writeSystemClipboard)
 }

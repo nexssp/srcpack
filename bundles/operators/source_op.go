@@ -32,6 +32,8 @@ var binaryExtensions = map[string]bool{
 	".bin": true, ".obj": true, ".o": true, ".a": true,
 	".png": true, ".jpg": true, ".jpeg": true, ".gif": true,
 	".ico": true, ".webp": true, ".pdf": true,
+	".ai": true, ".psd": true, ".sketch": true,
+	".woff": true, ".woff2": true, ".ttf": true, ".otf": true,
 	".zip": true, ".tar": true, ".gz": true, ".7z": true,
 	".db": true, ".sqlite": true, ".sqlite3": true,
 	".pyc": true, ".pyo": true, ".wasm": true,
@@ -118,6 +120,14 @@ func SourceOperator() action.AnyStreamAction {
 				prompt := targetOption(cfg.TargetPrompts, absPath, absSelectorPath)
 				remoteRoot := cfg.TargetRoots[absPath]
 				targetYield := yield
+				previous := targetYield
+				targetYield = func(file ParsedFile, err error) bool {
+					if err == nil && file.Omitted {
+						file.Profile = profile
+						file.Prompt = prompt
+					}
+					return previous(file, err)
+				}
 				if expandTree {
 					previous := targetYield
 					targetYield = func(file ParsedFile, err error) bool {
@@ -142,9 +152,7 @@ func SourceOperator() action.AnyStreamAction {
 					}
 				}
 				targetConfig := cfg
-				if profile == "with-tests" && (cfg.NoTestsOverride == nil || !*cfg.NoTestsOverride) {
-					targetConfig.NoTests = false
-				}
+				targetConfig.NoTests = profileNoTests(cfg, profile)
 				targetMatcher := matcher
 				if targetExclude := targetOption(cfg.TargetExcludes, absPath, absSelectorPath); targetExclude != "" {
 					excludes := cfg.Exclude
@@ -329,11 +337,16 @@ func visitFile(
 			return yield(zero, err)
 		}
 	}
-
 	content, readErr := readFile(path)
 	if readErr != nil {
 		var zero ParsedFile
 		return yield(zero, fmt.Errorf("read %q: %w", path, readErr))
+	}
+	if isBinaryContent(content) && canonicalEditor(cfg.Editor) != editorRaw {
+		return true
+	}
+	if cfg.NoTests && detectLang(path) == "rust" {
+		content = stripRustTestItems(ctx, content)
 	}
 
 	fullLineCount := sourceLineCount(content)
@@ -400,7 +413,7 @@ func skipReason(path, relPath string, cfg PackConfig, extensions map[string]bool
 	if lockFiles[filepath.Base(path)] {
 		return "binary"
 	}
-	if cfg.NoTests && isTestName(base) {
+	if cfg.NoTests && isTestPath(relPath) {
 		return "test"
 	}
 	if cfg.NoGenerated && isGeneratedName(base) {
@@ -434,8 +447,41 @@ func isTestName(base string) bool {
 		return true
 	case strings.HasSuffix(base, "_test.rs"):
 		return true
+	case strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".rs"):
+		return true
+	case strings.HasSuffix(base, "_tests.rs"), base == "tests.rs":
+		return true
+	case strings.HasSuffix(base, "test.php"), strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".php"):
+		return true
 	}
 	return false
+}
+
+func isTestPath(relPath string) bool {
+	if isTestName(strings.ToLower(filepath.Base(relPath))) {
+		return true
+	}
+	for part := range strings.SplitSeq(filepath.ToSlash(relPath), "/") {
+		switch strings.ToLower(part) {
+		case "test", "tests", "spec", "specs", "__tests__":
+			return true
+		}
+	}
+	return false
+}
+
+func profileNoTests(cfg PackConfig, profile string) bool {
+	if cfg.NoTestsOverride != nil {
+		return *cfg.NoTestsOverride
+	}
+	switch profile {
+	case "impl", "source":
+		return true
+	case "with-tests":
+		return false
+	default:
+		return cfg.NoTests
+	}
 }
 
 func isGeneratedName(base string) bool {
@@ -502,17 +548,27 @@ func effectiveParseOptions(cfg PackConfig, profile string) ParseOptions {
 		TrimBlankLines: cfg.TrimBlankLines,
 	}
 	switch profile {
-	case "arch", "api", "dense":
+	case "arch", "dense":
 		options.OnlySig = true
 		options.Dense = true
 		options.Comments = false
+		options.ExportedOnly = true
+	case "api":
+		options.OnlySig = true
+		options.Dense = false
+		options.Comments = true
 		options.ExportedOnly = true
 	case "compact":
 		options.OnlySig = false
 		options.Dense = true
 		options.Comments = false
 		options.ExportedOnly = true
-	case "impl", "source", "with-tests":
+	case "impl":
+		options.OnlySig = false
+		options.Dense = false
+		options.Comments = false
+		options.ExportedOnly = false
+	case "source", "with-tests":
 		options.OnlySig = false
 		options.Dense = false
 		options.Comments = true

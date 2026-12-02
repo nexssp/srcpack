@@ -147,10 +147,14 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 					}
 				} else {
 					var text string
+					sourceContent := file.Content
+					if opts.StripComments {
+						sourceContent = stripHashComments(sourceContent, file.Lang)
+					}
 					if opts.MaxLines > 0 && bytes.Count(file.Content, []byte{'\n'})+1 > opts.MaxLines {
-						text = extract.Truncate(file.Content, opts, nil)
+						text = extract.Truncate(sourceContent, opts, nil)
 					} else {
-						text = extract.ProcessContent(string(file.Content), opts)
+						text = extract.ProcessContent(string(sourceContent), opts)
 					}
 					if fileOptions.Dense {
 						text = DensifyBody(text)
