@@ -34,6 +34,79 @@ func TestSource_Guardrails_FileCount(t *testing.T) {
 	ktest.RequireErrorContains(t, err, "scan runaway prevented")
 }
 
+func TestSource_MaxTokensStopsBeforeReadingNextFile(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "a.go", strings.Repeat("a", 700))
+	writeFile(t, dir, "b.go", strings.Repeat("b", 700))
+	t.Chdir(dir)
+
+	stream, err := operators.SourceOperator().DoStreamAny(context.Background(), operators.PackConfig{
+		Targets:   []string{"."},
+		MaxTokens: 300,
+	})
+	ktest.RequireNoError(t, err)
+
+	var files []operators.ParsedFile
+	var streamErr error
+	stream(func(item any, itemErr error) bool {
+		if itemErr != nil {
+			streamErr = itemErr
+			return false
+		}
+		file, ok := item.(operators.ParsedFile)
+		if !ok {
+			t.Fatalf("unexpected item type %T", item)
+		}
+		files = append(files, file)
+		return true
+	})
+	ktest.RequireCondition(t, streamErr != nil, "source scan passed the aggregate token limit")
+	ktest.RequireErrorContains(t, streamErr, "--max-tokens=300")
+	ktest.RequireErrorContains(t, streamErr, "raise --max-tokens")
+	ktest.RequireEqual(t, len(files), 1)
+}
+
+func TestSource_MaxTokensRejectsOversizedFileWithDefault(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "large.go")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 20<<20); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	stream, err := operators.SourceOperator().DoStreamAny(context.Background(), operators.PackConfig{
+		Targets:     []string{"."},
+		MaxFileSize: 25 << 20,
+	})
+	ktest.RequireNoError(t, err)
+
+	var streamErr error
+	stream(func(_ any, itemErr error) bool {
+		streamErr = itemErr
+		return false
+	})
+	ktest.RequireCondition(t, streamErr != nil, "source scan accepted a 20 MiB selection above the default token limit")
+	ktest.RequireErrorContains(t, streamErr, "--max-tokens=1100000")
+}
+
+func TestSource_MaxTokensCountsSelectedLineRange(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "large.txt", strings.Repeat("line\n", 400))
+	t.Chdir(dir)
+
+	collected := collectSource(t, operators.PackConfig{
+		Targets:   []string{"large.txt:1"},
+		MaxTokens: 1,
+	})
+	if len(collected) != 1 {
+		t.Fatalf("source emitted %d records, want one selected line", len(collected))
+	}
+	ktest.RequireEqual(t, string(collected[0].Content), "line")
+}
+
 func TestSource_OmittedFilesDoNotConsumeFileCountLimit(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "main.go", "package a\n")

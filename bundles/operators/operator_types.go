@@ -73,6 +73,7 @@ type PackConfig struct {
 
 	MaxFileSize  int64 `json:"max_file_size"`
 	MaxFilesScan int64 `json:"max_files_scan"`
+	MaxTokens    int64 `json:"max_tokens"`
 
 	DenseOverride    *bool `json:"dense_override"`
 	OnlySigOverride  *bool `json:"only_sig_override"`

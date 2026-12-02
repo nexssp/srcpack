@@ -62,6 +62,7 @@ func SourceOperator() action.AnyStreamAction {
 		matcher := buildIgnoreMatcher(root, cfg.Exclude)
 		extensions := parseExtensions(cfg.Ext)
 		guardrails := NewGuardrails(cfg.MaxFileSize, cfg.MaxFilesScan)
+		budget := newSelectionBudget(cfg.MaxTokens)
 		examples := cfg.Examples
 		if len(examples) == 0 {
 			examples = defaultExampleFolders
@@ -218,7 +219,7 @@ func SourceOperator() action.AnyStreamAction {
 								yield(zero, fmt.Errorf("walk target %q: %w", target, relErr))
 								return
 							}
-							if !visitFile(ctx, p, dirEntryFromFileInfo(p, entryInfo), filepath.ToSlash(rel), targetConfig, walkFilters, profile, prompt, 0, 0, readFile, targetYield) {
+							if !visitFile(ctx, p, dirEntryFromFileInfo(p, entryInfo), filepath.ToSlash(rel), targetConfig, walkFilters, profile, prompt, 0, 0, readFile, budget, targetYield) {
 								return
 							}
 						}
@@ -243,7 +244,7 @@ func SourceOperator() action.AnyStreamAction {
 								scanErr = relErr
 								return filepath.SkipAll
 							}
-							if !visitFile(ctx, p, d, filepath.ToSlash(rel), targetConfig, walkFilters, profile, prompt, 0, 0, readFile, targetYield) {
+							if !visitFile(ctx, p, d, filepath.ToSlash(rel), targetConfig, walkFilters, profile, prompt, 0, 0, readFile, budget, targetYield) {
 								return filepath.SkipAll
 							}
 							return nil
@@ -297,7 +298,7 @@ func SourceOperator() action.AnyStreamAction {
 					}
 					return readSourceFileBounded(path, guardrails.MaxFileSize)
 				}
-				if !visitFile(ctx, absPath, dirEntryFromFileInfo(absPath, info), filepath.ToSlash(rel), targetConfig, fileFilters, profile, prompt, startLine, endLine, readFile, targetYield) {
+				if !visitFile(ctx, absPath, dirEntryFromFileInfo(absPath, info), filepath.ToSlash(rel), targetConfig, fileFilters, profile, prompt, startLine, endLine, readFile, budget, targetYield) {
 					return
 				}
 			}
@@ -315,11 +316,18 @@ func visitFile(
 	profile, prompt string,
 	startLine, endLine int,
 	readFile func(string) ([]byte, error),
+	budget *selectionBudget,
 	yield func(ParsedFile, error) bool,
 ) bool {
 	info, include, keepGoing := filters.Decide(ctx, path, entry, relPath, cfg, yield)
 	if !keepGoing || !include {
 		return keepGoing
+	}
+	if startLine == 0 {
+		if err := budget.check(info.Size()); err != nil {
+			var zero ParsedFile
+			return yield(zero, err)
+		}
 	}
 
 	content, readErr := readFile(path)
@@ -334,6 +342,10 @@ func visitFile(
 	if startLine > 0 {
 		content, sourceStartLine, sourceEndLine = sliceLinesWithSpan(content, startLine, endLine)
 		sliced = sourceStartLine != 1 || sourceEndLine != fullLineCount
+	}
+	if err := budget.add(int64(len(content))); err != nil {
+		var zero ParsedFile
+		return yield(zero, err)
 	}
 
 	hash := computeHash(content)

@@ -138,6 +138,7 @@ srcpack clean --dry-run          # preview cleanup
 -p, --profile NAME
     --ext LIST
     --exclude LIST
+    --max-tokens N       (default: 1,100,000 estimated tokens)
 
 # Transformation
     --dense

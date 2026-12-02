@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -119,7 +120,7 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 	}
 	for _, want := range []string{
 		"json", "quiet", "verbose",
-		"targets", "files", "ext", "only_sig", "include_config", "output", "plan",
+		"targets", "files", "ext", "only_sig", "include_config", "output", "plan", "max_tokens",
 	} {
 		ktest.RequireCondition(t, slices.Contains(names, want), "PackInput lacks %q; got %v", want, names)
 	}
@@ -195,6 +196,31 @@ func TestRunEntrypoint_PackCommandRoutesToPipeline(t *testing.T) {
 	ktest.RequireNoError(t, err)
 	ktest.RequireStringContains(t, string(content), "func Hello() string")
 	ktest.RequireStringNotContains(t, string(content), `return "hi"`)
+}
+
+func TestRunEntrypointPackMaxTokensStopsBeforeWritingOutput(t *testing.T) {
+	root := t.TempDir()
+	ktest.RequireNoError(t, os.WriteFile(
+		filepath.Join(root, "main.go"),
+		[]byte("package main\n"+strings.Repeat("var value = 1\n", 100)),
+		0o600,
+	))
+	t.Chdir(root)
+
+	handled, runErr := runEntrypoint(context.Background(), []string{
+		"pack", "--target", ".", "--max-tokens", "1", "--output", "out.md", "--no-copy", "--quiet",
+	})
+	ktest.RequireCondition(t, handled, "pack with --max-tokens must execute through the entrypoint host")
+	ktest.RequireCondition(t, runErr != nil, "pack unexpectedly succeeded above the max-tokens limit")
+	ktest.RequireErrorContains(t, runErr, "--max-tokens")
+	var stderr bytes.Buffer
+	writeCLIError(&stderr, runErr, false)
+	if got := stderr.String(); !strings.HasPrefix(got, "srcpack: selection is estimated at ~") || strings.Count(got, "\n") != 1 || strings.Contains(got, "execution failed") {
+		t.Fatalf("token-limit diagnostic is not a single actionable line: %s", got)
+	}
+	if _, statErr := os.Stat(filepath.Join(root, "out.md")); !os.IsNotExist(statErr) {
+		t.Fatalf("output file stat error = %v, want no output file", statErr)
+	}
 }
 
 func TestRunEntrypointPackUsesRepoChangedPaths(t *testing.T) {

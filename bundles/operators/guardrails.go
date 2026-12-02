@@ -1,6 +1,7 @@
 package operators
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -11,7 +12,10 @@ import (
 const (
 	defaultMaxFileSize  int64 = 10 << 20 // 10 MiB
 	defaultMaxFilesScan int64 = 200_000
+	defaultMaxTokens    int64 = 1_100_000
 )
+
+const estimatedBytesPerToken = 3.5
 
 // Guardrails enforces per-scan safety limits. A non-positive limit is
 // treated as "use the default" rather than "unlimited" — an unbounded
@@ -49,4 +53,67 @@ func (g *Guardrails) CheckFile(path string, info os.FileInfo) error {
 		return xerr.Forbidden("file " + filepath.Base(path) + " exceeds maximum allowed size")
 	}
 	return nil
+}
+
+// selectionBudget bounds the aggregate source bytes materialized by one pack
+// run. The byte-to-token ratio matches srcpack's existing rough size estimate.
+type selectionBudget struct {
+	maxTokens    int64
+	selectedSize int64
+}
+
+func newSelectionBudget(maxTokens int64) *selectionBudget {
+	if maxTokens <= 0 {
+		maxTokens = defaultMaxTokens
+	}
+	return &selectionBudget{maxTokens: maxTokens}
+}
+
+func (b *selectionBudget) check(size int64) error {
+	if b == nil || size <= 0 {
+		return nil
+	}
+	const maxInt64 = int64(^uint64(0) >> 1)
+	nextSize := b.selectedSize
+	if nextSize > maxInt64-size {
+		nextSize = maxInt64
+	} else {
+		nextSize += size
+	}
+	estimatedTokens := int64(float64(nextSize) / estimatedBytesPerToken)
+	if estimatedTokens <= b.maxTokens {
+		return nil
+	}
+	return fmt.Errorf(
+		"selection is estimated at ~%d tokens (%s of source), above --max-tokens=%d; narrow the selector or raise --max-tokens",
+		estimatedTokens,
+		formatBudgetBytes(nextSize),
+		b.maxTokens,
+	)
+}
+
+func (b *selectionBudget) add(size int64) error {
+	if err := b.check(size); err != nil {
+		return err
+	}
+	if size > 0 {
+		const maxInt64 = int64(^uint64(0) >> 1)
+		if b.selectedSize > maxInt64-size {
+			b.selectedSize = maxInt64
+		} else {
+			b.selectedSize += size
+		}
+	}
+	return nil
+}
+
+func formatBudgetBytes(size int64) string {
+	switch {
+	case size >= 1<<20:
+		return fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))
+	case size >= 1<<10:
+		return fmt.Sprintf("%.1f KiB", float64(size)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", size)
+	}
 }
