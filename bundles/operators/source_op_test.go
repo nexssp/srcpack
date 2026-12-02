@@ -66,30 +66,58 @@ func TestSource_MaxTokensStopsBeforeReadingNextFile(t *testing.T) {
 	ktest.RequireEqual(t, len(files), 1)
 }
 
+func TestSource_MaxTokensAcceptsSelectionAtDefaultLimit(t *testing.T) {
+	const maxSourceBytes = 3_850_003 // Largest whole-byte selection that estimates to 1.1M tokens at 3.5 bytes per token.
+	dir := t.TempDir()
+	content := strings.Repeat("x", maxSourceBytes)
+	writeFile(t, dir, "large.txt", content)
+	t.Chdir(dir)
+
+	collected := collectSource(t, operators.PackConfig{Targets: []string{"large.txt"}})
+	if len(collected) != 1 {
+		t.Fatalf("source emitted %d records, want one selection at the default token limit", len(collected))
+	}
+	if got := collected[0].Content; len(got) != maxSourceBytes || got[0] != 'x' || got[len(got)-1] != 'x' {
+		t.Fatalf("selected content has %d bytes, want %d bytes of intact source", len(got), maxSourceBytes)
+	}
+}
+
 func TestSource_MaxTokensRejectsOversizedFileWithDefault(t *testing.T) {
+	const justOverDefaultBudget = 3_850_004
 	dir := t.TempDir()
 	path := filepath.Join(dir, "large.go")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Truncate(path, 20<<20); err != nil {
+	// A sparse file keeps this boundary test cheap while making a content read
+	// unnecessary: the default token budget can reject it from its size alone.
+	if err := os.Truncate(path, justOverDefaultBudget); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(dir)
 
 	stream, err := operators.SourceOperator().DoStreamAny(context.Background(), operators.PackConfig{
 		Targets:     []string{"."},
-		MaxFileSize: 25 << 20,
+		MaxFileSize: 4 << 20,
 	})
 	ktest.RequireNoError(t, err)
 
 	var streamErr error
-	stream(func(_ any, itemErr error) bool {
-		streamErr = itemErr
-		return false
+	var emitted int
+	stream(func(item any, itemErr error) bool {
+		if itemErr != nil {
+			streamErr = itemErr
+			return false
+		}
+		if _, ok := item.(operators.ParsedFile); ok {
+			emitted++
+		}
+		return true
 	})
-	ktest.RequireCondition(t, streamErr != nil, "source scan accepted a 20 MiB selection above the default token limit")
+	ktest.RequireCondition(t, streamErr != nil, "source scan accepted a selection just above the default token limit")
 	ktest.RequireErrorContains(t, streamErr, "--max-tokens=1100000")
+	ktest.RequireErrorContains(t, streamErr, "narrow the selector or raise --max-tokens")
+	ktest.RequireEqual(t, emitted, 0)
 }
 
 func TestSource_MaxTokensCountsSelectedLineRange(t *testing.T) {
