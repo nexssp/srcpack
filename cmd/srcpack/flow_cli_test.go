@@ -557,7 +557,7 @@ func TestFlowCLIMixedCommaSelectorsKeepPerTargetProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(data)
-	for _, name := range []string{"A():str", "B():str", "func C()"} {
+	for _, name := range []string{"A() string", "B() string", "func C()"} {
 		if !strings.Contains(s, name) {
 			t.Fatalf("missing %s in output:\n%s", name, s)
 		}

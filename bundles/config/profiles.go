@@ -83,7 +83,7 @@ var BuiltinProfiles = []ProfileMeta{
 	{
 		Name:        "compact",
 		Aliases:     []string{"min", "tiny"},
-		Description: "Aggressively reduced context for small token budgets",
+		Description: "Full source with bodies; comments stripped and whitespace compressed (maximum 100 lines per file)",
 		Options: ConfigOptions{
 			ExportedOnly:   new(true),
 			RemoveBodyFunc: new(true),

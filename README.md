@@ -106,7 +106,7 @@ Profiles control how much source goes into the package. These descriptions match
 | `impl` | Implementation bodies, with comments stripped by default. | Inspecting a focused implementation. |
 | `source` | Selected source with bodies and comments; tests are omitted. | Reading implementation details. |
 | `with-tests` | Source and tests, including comments. | Understanding behavior alongside implementation. |
-| `compact` | Trimmed exported signatures, without bodies or comments. | Keeping structural context small. |
+| `compact` | Full source with bodies; comments stripped and whitespace compressed (maximum 100 lines per file). | Keeping implementation context concise. |
 | `dense` | Exported signatures in compressed, signature-oriented output; no bodies or comments. | Very compact structural context. |
 
 Signature extraction is supported for these languages and file extensions:

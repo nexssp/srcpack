@@ -15,6 +15,14 @@ func TestDensifySnippetsPreservesTypeScriptGenericArguments(t *testing.T) {
 	}
 }
 
+func TestDensifyGoPreservesSourceTypes(t *testing.T) {
+	const source = "type Counter struct { Count int }"
+	const want = "Counter{Count:int}"
+	if got := operators.DensifySnippets("go", []string{source}); got != want {
+		t.Fatalf("dense Go struct signature = %q, want %q", got, want)
+	}
+}
+
 func TestDensifyRustRemovesScopedVisibilityAndFunctionKeyword(t *testing.T) {
 	const source = "pub(crate) fn public_api(value: &str) -> Result<(), Error> {}\n" +
 		"pub trait Runner {\n" +

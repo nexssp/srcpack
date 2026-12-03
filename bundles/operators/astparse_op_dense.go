@@ -77,8 +77,11 @@ func denseGo(s string) string {
 
 		recv := strings.TrimSpace(m[1])
 		name := strings.TrimSpace(m[2])
-		args := normalizeArgs(m[3])
-		ret := normalizeReturns(m[4])
+		args := strings.TrimSpace(m[3])
+		ret := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[4]), "{}"))
+		if ret != "" {
+			ret = " " + ret
+		}
 
 		if recv != "" {
 			recvType := receiverType(recv)
@@ -110,54 +113,6 @@ func denseGo(s string) string {
 	return s
 }
 
-func normalizeArgs(args string) string {
-	if args == "" {
-		return ""
-	}
-	parts := strings.Split(args, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		if idx := strings.LastIndex(p, " "); idx >= 0 {
-			typePart := strings.TrimSpace(p[idx+1:])
-			if typePart != "" {
-				out = append(out, shortenType(typePart))
-				continue
-			}
-		}
-		out = append(out, p)
-	}
-	return strings.Join(out, ",")
-}
-
-func normalizeReturns(ret string) string {
-	ret = strings.TrimSpace(ret)
-	ret = strings.TrimSuffix(ret, "{}")
-	ret = strings.TrimSpace(ret)
-	if ret == "" || ret == "()" {
-		return ""
-	}
-
-	ret = strings.TrimPrefix(ret, "(")
-	ret = strings.TrimSuffix(ret, ")")
-	ret = strings.TrimSpace(ret)
-	if ret == "" {
-		return ""
-	}
-
-	parts := strings.Split(ret, ",")
-	for i := range parts {
-		parts[i] = shortenType(strings.TrimSpace(parts[i]))
-	}
-	if len(parts) == 1 {
-		return ":" + parts[0]
-	}
-	return ":(" + strings.Join(parts, ",") + ")"
-}
-
 func receiverType(recv string) string {
 	fields := strings.Fields(recv)
 	if len(fields) == 0 {
@@ -165,27 +120,6 @@ func receiverType(recv string) string {
 	}
 	last := fields[len(fields)-1]
 	return strings.TrimPrefix(last, "*")
-}
-
-func shortenType(t string) string {
-	switch t {
-	case "string":
-		return "str"
-	case "bool", "boolean":
-		return "bool"
-	case "int":
-		return "i32"
-	case "int64":
-		return "i64"
-	case "uint64":
-		return "u64"
-	case "error":
-		return "err"
-	case "context.Context":
-		return "Ctx"
-	default:
-		return t
-	}
 }
 
 func extractGoStructFields(body string) []string {
@@ -204,7 +138,7 @@ func extractGoStructFields(body string) []string {
 		parts := strings.Fields(line)
 		if len(parts) >= 2 && parts[0] != "" {
 			fieldName := parts[0]
-			fieldType := shortenType(parts[1])
+			fieldType := parts[1]
 			fields = append(fields, fieldName+":"+fieldType)
 		}
 	}
@@ -236,8 +170,8 @@ func extractGoInterfaceMethods(body string) []string {
 func denseTS(s string) string {
 	if m := tsFuncRe.FindStringSubmatch(s); m != nil {
 		name := m[1]
-		// Keep TypeScript parameter syntax intact: the Go-oriented normalizer
-		// splits on commas and spaces that may belong to nested generic types.
+		// Keep TypeScript parameter syntax intact because commas and spaces
+		// may belong to nested generic types.
 		args := strings.TrimSpace(m[2])
 		ret := m[3]
 		if ret != "" {

@@ -118,6 +118,22 @@ func TestProfileInfoCanonicalizesAliases(t *testing.T) {
 	}
 }
 
+func TestProfileInfoCompactDescribesFullSourceBehavior(t *testing.T) {
+	out, err := profileInfo(context.Background(), map[string]any{"name": "compact"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, ok := out["content"].(string)
+	if !ok {
+		t.Fatalf("compact profile info type = %T, want string", out["content"])
+	}
+	for _, want := range []string{"Full source", "bodies", "comments stripped", "whitespace compressed", "100 lines per file"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("compact profile info omitted %q: %s", want, text)
+		}
+	}
+}
+
 func TestProfilesListUsesBuiltinMetadata(t *testing.T) {
 	out, err := profiles(context.Background(), nil)
 	if err != nil {

@@ -76,6 +76,121 @@ func TestSource_ImplStripsCommentsAcrossSupportedLanguages(t *testing.T) {
 	}
 }
 
+func TestSource_ImplStripsGoCommentFormsAndKeepsBodies(t *testing.T) {
+	root := t.TempDir()
+	const source = `// IMPL_PACKAGE_COMMENT
+package sample
+
+// IMPL_TYPE_DOC_COMMENT
+type Service struct {
+	Name string // IMPL_FIELD_COMMENT
+}
+
+// IMPL_FUNC_DOC_COMMENT
+func (s Service) Run() string { // IMPL_FUNC_INLINE_COMMENT
+	// IMPL_INTERNAL_COMMENT
+	return "IMPL_BODY_MARKER" // IMPL_RETURN_INLINE_COMMENT
+}
+`
+	writeFile(t, root, "service.go", source)
+	t.Chdir(root)
+
+	files := collectSource(t, operators.PackConfig{
+		Targets:        []string{"."},
+		TargetProfiles: map[string]string{root: "impl"},
+	})
+	if len(files) != 1 {
+		t.Fatalf("source emitted %d files, want one", len(files))
+	}
+	got := combinedContent(runASTParse(t, files[0]))
+	for _, marker := range []string{
+		"IMPL_PACKAGE_COMMENT",
+		"IMPL_TYPE_DOC_COMMENT",
+		"IMPL_FIELD_COMMENT",
+		"IMPL_FUNC_DOC_COMMENT",
+		"IMPL_FUNC_INLINE_COMMENT",
+		"IMPL_INTERNAL_COMMENT",
+		"IMPL_RETURN_INLINE_COMMENT",
+	} {
+		if strings.Contains(got, marker) {
+			t.Errorf("impl profile retained comment marker %q:\n%s", marker, got)
+		}
+	}
+	for _, marker := range []string{"package sample", "type Service struct", "Name string", "func (s Service) Run() string", `return "IMPL_BODY_MARKER"`} {
+		if !strings.Contains(got, marker) {
+			t.Errorf("impl profile omitted source marker %q:\n%s", marker, got)
+		}
+	}
+}
+
+func TestSource_CompactKeepsBodiesAndCompactsFullSource(t *testing.T) {
+	root := t.TempDir()
+	const source = `package sample
+// COMPACT_PACKAGE_COMMENT
+
+// COMPACT_PUBLIC_DOC
+func Public() string {
+	// COMPACT_INTERNAL_COMMENT
+	return "COMPACT_PUBLIC_BODY" // COMPACT_INLINE_COMMENT
+}
+
+func private() string { return "COMPACT_PRIVATE_BODY" }
+`
+	writeFile(t, root, "service.go", source)
+	t.Chdir(root)
+
+	files := collectSource(t, operators.PackConfig{
+		Targets:        []string{"."},
+		TargetProfiles: map[string]string{root: "compact"},
+	})
+	if len(files) != 1 {
+		t.Fatalf("source emitted %d files, want one", len(files))
+	}
+	got := combinedContent(runASTParse(t, files[0]))
+	for _, marker := range []string{"COMPACT_PUBLIC_BODY", "COMPACT_PRIVATE_BODY"} {
+		if !strings.Contains(got, marker) {
+			t.Errorf("compact profile omitted full-source body marker %q:\n%s", marker, got)
+		}
+	}
+	for _, marker := range []string{
+		"COMPACT_PACKAGE_COMMENT",
+		"COMPACT_PUBLIC_DOC",
+		"COMPACT_INTERNAL_COMMENT",
+		"COMPACT_INLINE_COMMENT",
+	} {
+		if strings.Contains(got, marker) {
+			t.Errorf("compact profile retained comment marker %q:\n%s", marker, got)
+		}
+	}
+	if strings.Contains(got, "\n\n") || strings.Contains(got, "\t") || strings.Contains(got, "\n ") {
+		t.Errorf("compact profile did not compress blank lines and indentation:\n%s", got)
+	}
+}
+
+func TestSource_ArchPreservesGoParameterNamesAndTypes(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "math.go", "package math\ntype Counter struct { Count int }\nfunc Add(a, b int) int { return a + b }\n")
+	t.Chdir(root)
+
+	files := collectSource(t, operators.PackConfig{
+		Targets:        []string{"."},
+		TargetProfiles: map[string]string{root: "arch"},
+	})
+	if len(files) != 1 {
+		t.Fatalf("source emitted %d files, want one", len(files))
+	}
+	got := combinedContent(runASTParse(t, files[0]))
+	if !strings.Contains(got, "Count int") || strings.Contains(got, "Count:i32") {
+		t.Errorf("arch profile did not preserve Go struct field type:\n%s", got)
+	}
+	if !strings.Contains(got, "Add(a, b int) int") {
+		t.Fatalf("arch profile did not preserve Go parameter names and source types:\n%s", got)
+	}
+	if strings.Contains(got, "return a + b") {
+		t.Errorf("arch profile included a function body:\n%s", got)
+	}
+}
+
 func TestSource_ProfileTestFileDefaultsAcrossLanguages(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
