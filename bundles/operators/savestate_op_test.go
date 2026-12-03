@@ -5,6 +5,7 @@ import (
 	"errors"
 	"iter"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -25,15 +26,23 @@ func TestSaveStateConfigAcceptsBoolAndString(t *testing.T) {
 }
 
 func TestSaveStateDefaultWritesAndForwards(t *testing.T) {
-	withStatePath(t)
+	root := withStatePath(t)
 	first := ParsedFile{RelPath: "a.go", Hash: "hash-a"}
 	second := ParsedFile{RelPath: "b.go", Hash: "hash-b"}
 	got := collectSaveState(t, SaveStateConfig{}, saveStateSequence(first, second))
 	ktest.RequireEqual(t, got, []ParsedFile{first, second})
-	cache := LoadState(StateFileName)
+	cache := loadWorkspaceState(root)
 	ktest.RequireCondition(t, cache != nil, "default config did not create state")
 	ktest.RequireEqual(t, cache.Files["a.go"].Hash, "hash-a")
 	ktest.RequireEqual(t, cache.Files["b.go"].Hash, "hash-b")
+	cachePath, err := WorkspaceStatePath(root)
+	ktest.RequireNoError(t, err)
+	if _, err := os.Stat(cachePath); err != nil {
+		t.Fatalf("state cache not written under user cache: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, StateFileName)); !os.IsNotExist(err) {
+		t.Fatalf("normal save left a workspace-local state file: %v", err)
+	}
 }
 
 func TestSaveStateDisabledDoesNotWriteAndPreservesExistingState(t *testing.T) {
@@ -60,31 +69,41 @@ func TestSaveStateDisabledDoesNotWriteAndPreservesExistingState(t *testing.T) {
 }
 
 func TestSaveStateUpstreamErrorDoesNotWrite(t *testing.T) {
-	withStatePath(t)
+	root := withStatePath(t)
 	wantErr := errors.New("upstream failed")
 	var got []error
 	for _, err := range saveState(SaveStateConfig{})(saveStateSequenceWithError(ParsedFile{RelPath: "a.go"}, wantErr)) {
 		got = append(got, err)
 	}
 	ktest.RequireCondition(t, len(got) == 1 && errors.Is(got[0], wantErr), "upstream error was not forwarded")
-	if _, err := os.Stat(StateFileName); !os.IsNotExist(err) {
-		t.Fatalf("state file stat error = %v, want absent", err)
+	cachePath, err := WorkspaceStatePath(root)
+	ktest.RequireNoError(t, err)
+	if _, err := os.Stat(cachePath); !os.IsNotExist(err) {
+		t.Fatalf("state cache stat error = %v, want absent", err)
 	}
 }
 
 func TestSaveStateDisabledDoesNotCreateStateAndForwards(t *testing.T) {
-	withStatePath(t)
+	root := withStatePath(t)
 	want := ParsedFile{RelPath: "a.go", Content: []byte("original")}
 	got := collectSaveState(t, SaveStateConfig{Enabled: new(false)}, saveStateSequence(want))
 	ktest.RequireCondition(t, reflect.DeepEqual(got, []ParsedFile{want}), "disabled operator changed forwarded item")
-	if _, err := os.Stat(StateFileName); !os.IsNotExist(err) {
-		t.Fatalf("state file stat error = %v, want absent", err)
+	cachePath, err := WorkspaceStatePath(root)
+	ktest.RequireNoError(t, err)
+	if _, err := os.Stat(cachePath); !os.IsNotExist(err) {
+		t.Fatalf("state cache stat error = %v, want absent", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, StateFileName)); !os.IsNotExist(err) {
+		t.Fatalf("legacy state file stat error = %v, want absent", err)
 	}
 }
 
-func withStatePath(t *testing.T) {
+func withStatePath(t *testing.T) string {
 	t.Helper()
-	t.Chdir(t.TempDir())
+	setUserCacheDirForTest(t)
+	root := t.TempDir()
+	t.Chdir(root)
+	return root
 }
 
 func collectSaveState(t *testing.T, cfg SaveStateConfig, input iter.Seq2[ParsedFile, error]) []ParsedFile {

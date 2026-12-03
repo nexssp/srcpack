@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/nexssp/srcpack/bundles/operators"
 )
 
 func TestPlanRealBinaryCLI(t *testing.T) {
@@ -255,5 +257,13 @@ func assertPlanWorkspaceUntouched(t *testing.T, root string) {
 		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
 			t.Errorf("plan created %s: %v", name, err)
 		}
+	}
+	cachePath, err := operators.WorkspaceStatePath(root)
+	if err != nil {
+		t.Errorf("resolve plan state-cache path: %v", err)
+		return
+	}
+	if _, err := os.Stat(cachePath); !os.IsNotExist(err) {
+		t.Errorf("plan created state cache %s: %v", cachePath, err)
 	}
 }

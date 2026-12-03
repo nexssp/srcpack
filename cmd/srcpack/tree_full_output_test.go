@@ -28,7 +28,7 @@ func TestTreeFullTreeSavedOutputDoesNotDuplicateTree(t *testing.T) {
 	if got := strings.Count(output, "📦 Full Project Tree"); got != 1 {
 		t.Fatalf("saved output has %d full project tree sections, want 1:\n%s", got, output)
 	}
-	if !strings.Contains(output, "2 in context · 2 excluded") {
+	if !strings.Contains(output, "2 in context · 1 excluded") {
 		t.Fatalf("saved output is missing the consistent full-tree counts:\n%s", output)
 	}
 }

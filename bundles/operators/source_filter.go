@@ -187,7 +187,7 @@ func buildChangeFilter(ctx context.Context, root string, cfg PackConfig) (*chang
 		return &changeFilter{gitPaths: set}, nil
 	}
 	if cfg.Changed {
-		return &changeFilter{state: LoadState(StateFileName)}, nil
+		return &changeFilter{state: loadWorkspaceState(root)}, nil
 	}
 	return nil, nil
 }

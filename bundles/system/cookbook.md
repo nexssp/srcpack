@@ -117,6 +117,8 @@ srcpack ".#arch" --changed -o changed-since-last-run.md
 
 `--modified`, `--staged`, `--since`, and `--changed` select local workspace changes; do not combine them with remote GitHub selectors. Add `--diff-only` when you also want the Git diff included.
 
+Incremental state is kept in the OS user-cache directory, isolated by Git worktree. Existing `.nexss.srcpack.state` files are read as a fallback and removed only after a successful normal cache write; check mode leaves them untouched.
+
 ## Use public GitHub source
 
 ```sh

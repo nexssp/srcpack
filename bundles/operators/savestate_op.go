@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"os"
 	"strconv"
 
 	"github.com/nexssp/kernel/action"
@@ -68,7 +69,11 @@ func saveState(cfg SaveStateConfig) action.StreamOp[ParsedFile, ParsedFile] {
 				files = append(files, file)
 			}
 			// Best-effort: a state write failure must not abort the pack.
-			if saveErr := SaveState(StateFileName, files); saveErr != nil {
+			root, saveErr := os.Getwd()
+			if saveErr == nil {
+				saveErr = saveWorkspaceState(root, files)
+			}
+			if saveErr != nil {
 				slog.Warn("srcpack: state cache write failed", "error", saveErr)
 			}
 			for i := range files {

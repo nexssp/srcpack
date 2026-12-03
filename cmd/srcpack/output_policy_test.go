@@ -45,6 +45,8 @@ func TestCheckPolicyPreservesStateAndTarget(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				root := materializeWorkspace(t, map[string]string{"main.go": "package main\nfunc Preview() {}\n"})
 				t.Chdir(root)
+				cachePath, err := operators.WorkspaceStatePath(root)
+				ktest.RequireNoError(t, err)
 				const oldState = "preserve cache byte for byte\n"
 				if existing {
 					ktest.RequireNoError(t, os.WriteFile(operators.StateFileName, []byte(oldState), 0o600))
@@ -72,6 +74,8 @@ func TestCheckPolicyPreservesStateAndTarget(t *testing.T) {
 					_, err = os.Stat("out.md")
 					ktest.RequireCondition(t, os.IsNotExist(err), "check created target: %v", err)
 				}
+				_, err = os.Stat(cachePath)
+				ktest.RequireCondition(t, os.IsNotExist(err), "check created state cache: %v", err)
 				temps, err := filepath.Glob(".srcpack-check-*")
 				ktest.RequireNoError(t, err)
 				ktest.RequireEqual(t, len(temps), 0)
@@ -83,19 +87,21 @@ func TestCheckPolicyPreservesStateAndTarget(t *testing.T) {
 func TestCheckUnchangedAndNestedDestination(t *testing.T) {
 	root := materializeWorkspace(t, map[string]string{"main.go": "package main\nfunc Stable() {}\n"})
 	t.Chdir(root)
+	statePath, err := operators.WorkspaceStatePath(root)
+	ktest.RequireNoError(t, err)
 	cli, err := parseCLI([]string{"pack", "-f", "main.go", "-o", "out.md", "-q"})
 	ktest.RequireNoError(t, err)
 	run, err := resolve(context.Background(), cli, time.Unix(1234567890, 0))
 	ktest.RequireNoError(t, err)
 	_, err = executeRootPipeline(context.Background(), cli, run)
 	ktest.RequireNoError(t, err)
-	state, err := os.ReadFile(operators.StateFileName)
+	state, err := os.ReadFile(statePath)
 	ktest.RequireNoError(t, err)
 	cli.Check = true
 	stdout, err := capturePolicyStdout(t, func() error { _, e := executeRootPipeline(context.Background(), cli, run); return e })
 	ktest.RequireNoError(t, err)
 	ktest.RequireEqual(t, stdout, "[UNCHANGED] out.md\n")
-	after, err := os.ReadFile(operators.StateFileName)
+	after, err := os.ReadFile(statePath)
 	ktest.RequireNoError(t, err)
 	ktest.RequireEqual(t, string(after), string(state))
 	run.OutputPath = "missing/nested/out.md"
@@ -222,12 +228,16 @@ func TestOutputStdoutRejectsFileDestination(t *testing.T) {
 func TestUpdateCheckPolicyDoesNotWriteStateOrTargets(t *testing.T) {
 	root := materializeWorkspace(t, map[string]string{"main.go": "package main\nfunc UpdatePreview() {}\n", "nexss.srcpack.yml": "targets:\n  app:\n    paths: [.]\n"})
 	t.Chdir(root)
+	cachePath, err := operators.WorkspaceStatePath(root)
+	ktest.RequireNoError(t, err)
 	stdout, err := capturePolicyStdout(t, func() error { return execute(context.Background(), []string{"update", "--check"}) })
 	ktest.RequireNoError(t, err)
 	ktest.RequireStringContains(t, stdout, "[NEW]")
 	ktest.RequireStringContains(t, stdout, "Summary: 1 checked")
 	_, err = os.Stat(operators.StateFileName)
 	ktest.RequireCondition(t, os.IsNotExist(err), "update check created state")
+	_, err = os.Stat(cachePath)
+	ktest.RequireCondition(t, os.IsNotExist(err), "update check created state cache: %v", err)
 	_, err = os.Stat("_srcpack")
 	ktest.RequireCondition(t, os.IsNotExist(err), "update check created output")
 }
