@@ -274,9 +274,18 @@ func reportRemoteSources(sources []map[string]any) {
 		if locator == "" {
 			locator = "(unknown source)"
 		}
-		details := make([]string, 0, 5)
+		details := make([]string, 0, 7)
 		if resolution, ok := source["resolution"].(string); ok && resolution != "" {
 			details = append(details, resolution)
+		}
+		if ecosystem, ok := source["ecosystem"].(string); ok && ecosystem != "" {
+			details = append(details, "ecosystem="+ecosystem)
+		}
+		if packageName, ok := source["package"].(string); ok && packageName != "" {
+			details = append(details, "package="+packageName)
+		}
+		if packageVersion, ok := source["package_version"].(string); ok && packageVersion != "" {
+			details = append(details, "package-version="+packageVersion)
 		}
 		modulePath, _ := source["module_path"].(string)
 		moduleVersion, _ := source["module_version"].(string)

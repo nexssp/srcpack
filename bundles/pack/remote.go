@@ -18,30 +18,37 @@ import (
 type remoteSessionKey struct{}
 
 type remoteSession struct {
-	mu            sync.Mutex
-	results       map[string]remote.Result
-	resolutions   map[string]remoteResolution
-	modules       []goModule
-	modulesDir    string
-	modulesLoaded bool
-	modulesErr    error
-	moduleLister  func(context.Context, string) ([]goModule, error)
-	materialize   func(context.Context, string) (remote.Result, error)
-	closed        bool
+	mu             sync.Mutex
+	results        map[string]remote.Result
+	resolutions    map[string]remoteResolution
+	modules        []goModule
+	modulesDir     string
+	modulesLoaded  bool
+	modulesErr     error
+	moduleLister   func(context.Context, string) ([]goModule, error)
+	versionSources map[string]*projectVersionSources
+	materialize    func(context.Context, string) (remote.Result, error)
+	closed         bool
 }
 
 type remoteResolution struct {
-	Strategy   string
-	Ref        string
-	ModulePath string
-	Version    string
+	Strategy       string
+	Ref            string
+	ModulePath     string
+	Version        string
+	Ecosystem      string
+	Package        string
+	PackageVersion string
 }
 
 // WithRemoteSession scopes downloaded source trees to one runner invocation.
 // The host must defer the returned cleanup on both success and failure.
 // Keeping this in the host also covers errors in downstream parsing/rendering.
 func WithRemoteSession(ctx context.Context) (context.Context, func() error) {
-	s := &remoteSession{results: make(map[string]remote.Result), resolutions: make(map[string]remoteResolution)}
+	s := &remoteSession{
+		results: make(map[string]remote.Result), resolutions: make(map[string]remoteResolution),
+		versionSources: make(map[string]*projectVersionSources),
+	}
 	return context.WithValue(ctx, remoteSessionKey{}, s), s.close
 }
 
@@ -83,13 +90,13 @@ func (s *remoteSession) get(ctx context.Context, raw, projectDir string) (remote
 	materializedSelector := raw
 	if spec.Ref != "" {
 		resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref}
-	} else if selection, ok := s.selectGoModule(ctx, projectDir, spec); ok {
-		resolution.ModulePath = selection.ModulePath
-		resolution.Version = selection.Version
-		if selection.Ref != "" {
-			resolution.Strategy = "go-module"
-			resolution.Ref = selection.Ref
+	} else {
+		selection, ok := s.selectVersion(ctx, projectDir, spec)
+		if ok {
+			resolution = selection
 			materializedSelector += "?ref=" + url.QueryEscape(selection.Ref)
+		} else if selection.ModulePath != "" {
+			resolution = selection
 		}
 	}
 	materialize := s.materialize
@@ -105,7 +112,7 @@ func (s *remoteSession) get(ctx context.Context, raw, projectDir string) (remote
 	return result, resolution, nil
 }
 
-func (s *remoteSession) selectGoModule(ctx context.Context, projectDir string, spec remote.Spec) (goModuleSelection, bool) {
+func (s *remoteSession) loadGoModules(ctx context.Context, projectDir string) ([]goModule, bool) {
 	if !s.modulesLoaded || s.modulesDir != projectDir {
 		s.modulesLoaded = true
 		s.modulesDir = projectDir
@@ -116,9 +123,9 @@ func (s *remoteSession) selectGoModule(ctx context.Context, projectDir string, s
 		s.modules, s.modulesErr = moduleLister(ctx, projectDir)
 	}
 	if s.modulesErr != nil {
-		return goModuleSelection{}, false
+		return nil, false
 	}
-	return resolveGoModule(spec, s.modules)
+	return s.modules, true
 }
 
 // materializeInput runs only in pack_execute, never while saving a view.
@@ -207,6 +214,15 @@ func materializeRemoteGroup(ctx context.Context, session *remoteSession, items [
 		source := map[string]any{
 			"source": raw, "repository": result.Repository, "commit": result.Commit,
 			"resolution": resolution.Strategy, "resolved_ref": resolution.Ref,
+		}
+		if resolution.Ecosystem != "" {
+			source["ecosystem"] = resolution.Ecosystem
+		}
+		if resolution.Package != "" {
+			source["package"] = resolution.Package
+		}
+		if resolution.PackageVersion != "" {
+			source["package_version"] = resolution.PackageVersion
 		}
 		if resolution.ModulePath != "" {
 			source["module_path"] = resolution.ModulePath

@@ -131,11 +131,11 @@ srcpack 'github:OWNER/REPO//PATH?ref=REF#source' -o remote-context.md
 # Combine local and remote code in one result
 srcpack 'internal/client#impl' 'github:OWNER/REPO//PATH?ref=REF#api' -o comparison.md
 
-# In a Go project, infer a matching module release when it is unambiguous
-srcpack 'github:OWNER/REPO//PATH#source' -o go-module-context.md
+# Infer a matching release/commit from current project metadata when it is unambiguous
+srcpack 'github:OWNER/REPO//PATH#source' -o pinned-context.md
 ```
 
-An explicit `?ref=` always wins. Without it, srcpack uses a matching, unambiguous Go module release tag when the current project’s Go module graph identifies one safely; otherwise it falls back to the repository’s default revision. The graph lookup is read-only. `pack --json` includes each remote source’s resolution strategy, selected module version when applicable, ref, and fetched commit; non-quiet human-readable runs show the same details in the stderr summary. Git must be installed. Percent-encode special characters in a remote path or ref when needed. Remote source cannot use the local-change flags above.
+An explicit `?ref=` always wins. Without it, srcpack can use Go module release tags; JavaScript/TypeScript Git commits from `package-lock.json` (or explicit commit/tag refs in `package.json` when no lock exists); locked Git revisions from Cargo metadata; Git source commits in `composer.lock`; or exact NFlow `@require` versions with an unambiguous Go module mapping. Registry package versions, ranges, moving branches, archive downloads, and `@nflow_version` are not treated as Git refs. Unavailable or malformed metadata contributes no pin; if there is no other reliable matching pin, or matching evidence conflicts or is uncertain, srcpack uses the repository’s default revision. These lookups do not install dependencies or edit manifests/lockfiles; Cargo runs with `--locked --offline`. `pack --json` includes each remote source’s strategy, ecosystem/package, resolved ref, and fetched commit, along with module path/version where relevant; non-quiet runs show the same provenance on stderr. Git must be installed. Percent-encode special characters in a remote path or ref when needed. Remote source cannot use the local-change flags above.
 
 ## Print, save, preview, and browse a tree
 

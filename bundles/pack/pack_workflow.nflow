@@ -73,7 +73,7 @@
       operation: .command ?? "pack",
       output_path: .policy.path,
       content: .rendered.content,
-      remote_sources: .remote_sources
+      remote_sources
     }) + "\n" : .rendered.content, rendered_items: .rendered.items }
   -> output.pipeline.emit_output
   -> pipeline.pack_done
