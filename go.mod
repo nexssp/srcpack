@@ -5,11 +5,11 @@ go 1.27.4
 require (
 	github.com/atotto/clipboard v0.1.4
 	github.com/expr-lang/expr v1.18.1
-	github.com/nexssp/flow v0.112.0
+	github.com/nexssp/flow v0.114.0
 	github.com/nexssp/kernel v1.0.0
-	github.com/nexssp/lang v0.4.0
-	github.com/nexssp/repo v0.10.0
-	github.com/nexssp/transport v0.24.0
+	github.com/nexssp/lang v0.5.3
+	github.com/nexssp/repo v0.11.2
+	github.com/nexssp/transport v0.25.0
 	github.com/sabhiram/go-gitignore v0.0.0-20210923224102-525f6e181f06
 	github.com/smacker/go-tree-sitter v0.0.0-20240827094217-dd81d9e9be82
 	golang.org/x/mod v0.43.0
