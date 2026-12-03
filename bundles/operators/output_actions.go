@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nexssp/flow/extensions/fs"
@@ -39,12 +40,13 @@ type OutputPolicy struct {
 
 // OutputEnvelope carries the content and policy through output actions.
 type OutputEnvelope struct {
-	Policy        OutputPolicy `json:"policy"`
-	Content       string       `json:"content"`
-	Status        string       `json:"status,omitempty"`
-	RenderedItems int          `json:"rendered_items"`
-	ReportPrefix  string       `json:"report_prefix,omitempty"`
-	ReportSuffix  string       `json:"report_suffix,omitempty"`
+	Policy        OutputPolicy     `json:"policy"`
+	Content       string           `json:"content"`
+	Status        string           `json:"status,omitempty"`
+	RenderedItems int              `json:"rendered_items"`
+	ReportPrefix  string           `json:"report_prefix,omitempty"`
+	ReportSuffix  string           `json:"report_suffix,omitempty"`
+	RemoteSources []map[string]any `json:"remote_sources,omitempty"`
 }
 
 // OutputDriftError marks a new or modified check result for automation.
@@ -109,7 +111,7 @@ func outputEnvelopeFromMap(input map[string]any) (OutputEnvelope, error) {
 }
 
 func outputEnvelopeMap(out OutputEnvelope) map[string]any {
-	return map[string]any{
+	result := map[string]any{
 		outputFieldContent: out.Content, "rendered_items": out.RenderedItems, "status": out.Status,
 		"policy": map[string]any{
 			"mode": out.Policy.Mode, "path": out.Policy.Path, "copy": out.Policy.Copy, "fail_on_change": out.Policy.FailOnChange, "preview": out.Policy.Preview, "json": out.Policy.JSON, "save_state": out.Policy.SaveState,
@@ -118,6 +120,10 @@ func outputEnvelopeMap(out OutputEnvelope) map[string]any {
 		},
 		"report_prefix": out.ReportPrefix, "report_suffix": out.ReportSuffix,
 	}
+	if len(out.RemoteSources) > 0 {
+		result["remote_sources"] = out.RemoteSources
+	}
+	return result
 }
 
 // OutputActions exposes output effects and their data-only rendering adapter.
@@ -227,16 +233,19 @@ func reportOutputMapAction(ctx context.Context, input map[string]any) (map[strin
 }
 
 func reportOutputAction(_ context.Context, envelope OutputEnvelope) {
-	if envelope.ReportPrefix == "" {
+	if envelope.Policy.Quiet || envelope.Policy.JSON {
 		return
 	}
-	duration := time.Since(time.Unix(0, envelope.Policy.StartedAt)).Round(time.Millisecond).String()
-	status := envelope.ReportPrefix + duration
 	color := terminal.ColorEnabled(envelope.Policy.Color, os.Stderr)
-	if envelope.Policy.Copy && color {
-		status = "\x1b[1;32m" + status + "\x1b[0m"
+	if envelope.ReportPrefix != "" {
+		duration := time.Since(time.Unix(0, envelope.Policy.StartedAt)).Round(time.Millisecond).String()
+		status := envelope.ReportPrefix + duration
+		if envelope.Policy.Copy && color {
+			status = "\x1b[1;32m" + status + "\x1b[0m"
+		}
+		fmt.Fprint(os.Stderr, status, envelope.ReportSuffix)
 	}
-	fmt.Fprint(os.Stderr, status, envelope.ReportSuffix)
+	reportRemoteSources(envelope.RemoteSources)
 	if envelope.Policy.Copy && envelope.Policy.Preview && envelope.RenderedItems > 0 {
 		heading := "Preview:"
 		if color {
@@ -252,5 +261,42 @@ func reportOutputAction(_ context.Context, envelope OutputEnvelope) {
 		if truncated {
 			fmt.Fprintln(os.Stderr, "… preview truncated; only the preview is shortened, not the full destination output.")
 		}
+	}
+}
+
+func reportRemoteSources(sources []map[string]any) {
+	if len(sources) == 0 {
+		return
+	}
+	fmt.Fprintln(os.Stderr, "Remote sources:")
+	for _, source := range sources {
+		locator, _ := source["source"].(string)
+		if locator == "" {
+			locator = "(unknown source)"
+		}
+		details := make([]string, 0, 5)
+		if resolution, ok := source["resolution"].(string); ok && resolution != "" {
+			details = append(details, resolution)
+		}
+		modulePath, _ := source["module_path"].(string)
+		moduleVersion, _ := source["module_version"].(string)
+		if modulePath != "" || moduleVersion != "" {
+			module := modulePath
+			if moduleVersion != "" {
+				module += "@" + moduleVersion
+			}
+			details = append(details, "module="+module)
+		}
+		if ref, ok := source["resolved_ref"].(string); ok && ref != "" {
+			details = append(details, "ref="+ref)
+		}
+		if commit, ok := source["commit"].(string); ok && commit != "" {
+			details = append(details, "commit="+commit)
+		}
+		if len(details) == 0 {
+			fmt.Fprintf(os.Stderr, "  - %s\n", locator)
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "  - %s (%s)\n", locator, strings.Join(details, "; "))
 	}
 }

@@ -40,7 +40,7 @@ A selector follows this form; quote it so the shell preserves `#`, `~`, and `@`:
 <path-or-github-source>[~exclude-patterns][#profile][@prompt]
 ```
 
-Paths may be files, directories, comma-separated local paths, or local-file line ranges such as `file.go:20-60`. Directory selections recurse. Combine multiple selectors in one command and assign different profiles where useful. For public GitHub source, use `github:OWNER/REPO[//PATH][?ref=REF]`; private-repository credentials are not forwarded.
+Paths may be files, directories, comma-separated local paths, or local-file line ranges such as `file.go:20-60`. Directory selections recurse. Combine multiple selectors in one command and assign different profiles where useful. For public GitHub source, use `github:OWNER/REPO[//PATH][?ref=REF]`; private-repository credentials are not forwarded. An explicit `?ref=` takes precedence; when omitted, srcpack may infer a matching, unambiguous Go module release tag from the current project’s read-only module graph. If it cannot safely infer a fetchable version, it uses the repository’s default revision. `pack --json` includes `remote_sources` provenance; non-quiet human-readable runs report it on stderr.
 
 For change review, `--modified`, `--staged`, or `--since REF` selects local workspace changes; add `--diff-only` when the Git diff itself is needed. Use `srcpack pack SELECTOR --plan` to inspect resolved settings before scanning. Plan mode does not enumerate candidate files or estimate final context size. Do not combine local-change selection flags with remote GitHub selectors.
 

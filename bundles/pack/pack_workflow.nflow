@@ -65,14 +65,15 @@
       -> pipeline.pack_preview
     }
   }
-  -> { policy, stats, command, render, stats_result: match { _ -> { records, config: .stats } -> packcmd.statistics } }
-  -> { policy, stats, command, rendered: match { _ -> { records: .stats_result.records, config: .render } -> render.pipeline.render_document_input_pipeline } }
-  -> { policy, content: .policy.json ? toJSON({
+  -> { policy, stats, command, render, remote_sources: .remote_sources ?? [], stats_result: match { _ -> { records, config: .stats } -> packcmd.statistics } }
+  -> { policy, stats, command, remote_sources, rendered: match { _ -> { records: .stats_result.records, config: .render } -> render.pipeline.render_document_input_pipeline } }
+  -> { policy, remote_sources, content: .policy.json ? toJSON({
       schema_version: 1,
       command: .stats.command_line ?? "",
       operation: .command ?? "pack",
       output_path: .policy.path,
-      content: .rendered.content
+      content: .rendered.content,
+      remote_sources: .remote_sources
     }) + "\n" : .rendered.content, rendered_items: .rendered.items }
   -> output.pipeline.emit_output
   -> pipeline.pack_done

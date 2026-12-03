@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -31,5 +32,26 @@ func TestPackExecutePipelineDependencyRegression(t *testing.T) {
 	}
 	if !strings.Contains(string(output), "func Example() string") {
 		t.Fatalf("pack output does not contain the source content: %q", output)
+	}
+}
+
+func TestPackJSONIncludesRemoteSourcesArray(t *testing.T) {
+	root := materializeWorkspace(t, map[string]string{
+		"main.go": "package sample\n\nfunc Example() string { return \"json provenance\" }\n",
+	})
+	t.Chdir(root)
+	stdout, err := capturePolicyStdout(t, func() error {
+		return execute(context.Background(), []string{"pack", "--file", "main.go", "--json", "--no-copy"})
+	})
+	if err != nil {
+		t.Fatalf("execute pack JSON output: %v", err)
+	}
+	var report map[string]any
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("decode pack JSON: %v\n%s", err, stdout)
+	}
+	sources, ok := report["remote_sources"].([]any)
+	if !ok || len(sources) != 0 {
+		t.Fatalf("remote_sources = %#v, want an empty array", report["remote_sources"])
 	}
 }

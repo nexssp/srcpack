@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -16,16 +18,30 @@ import (
 type remoteSessionKey struct{}
 
 type remoteSession struct {
-	mu      sync.Mutex
-	results map[string]remote.Result
-	closed  bool
+	mu            sync.Mutex
+	results       map[string]remote.Result
+	resolutions   map[string]remoteResolution
+	modules       []goModule
+	modulesDir    string
+	modulesLoaded bool
+	modulesErr    error
+	moduleLister  func(context.Context, string) ([]goModule, error)
+	materialize   func(context.Context, string) (remote.Result, error)
+	closed        bool
+}
+
+type remoteResolution struct {
+	Strategy   string
+	Ref        string
+	ModulePath string
+	Version    string
 }
 
 // WithRemoteSession scopes downloaded source trees to one runner invocation.
 // The host must defer the returned cleanup on both success and failure.
 // Keeping this in the host also covers errors in downstream parsing/rendering.
 func WithRemoteSession(ctx context.Context) (context.Context, func() error) {
-	s := &remoteSession{results: make(map[string]remote.Result)}
+	s := &remoteSession{results: make(map[string]remote.Result), resolutions: make(map[string]remoteResolution)}
 	return context.WithValue(ctx, remoteSessionKey{}, s), s.close
 }
 
@@ -43,21 +59,66 @@ func (s *remoteSession) close() error {
 	return first
 }
 
-func (s *remoteSession) get(ctx context.Context, raw string) (remote.Result, error) {
+func (s *remoteSession) get(ctx context.Context, raw, projectDir string) (remote.Result, remoteResolution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return remote.Result{}, errors.New("remote source session is closed")
+		return remote.Result{}, remoteResolution{}, errors.New("remote source session is closed")
 	}
 	if result, ok := s.results[raw]; ok {
-		return result, nil
+		resolution, hasResolution := s.resolutions[raw]
+		if !hasResolution {
+			resolution = remoteResolution{Strategy: "default-branch", Ref: "HEAD"}
+			if spec, err := remote.Parse(raw); err == nil && spec.Ref != "" {
+				resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref}
+			}
+		}
+		return result, resolution, nil
 	}
-	result, err := remote.Materialize(ctx, raw)
+	spec, err := remote.Parse(raw)
 	if err != nil {
-		return remote.Result{}, err
+		return remote.Result{}, remoteResolution{}, err
+	}
+	resolution := remoteResolution{Strategy: "default-branch", Ref: "HEAD"}
+	materializedSelector := raw
+	if spec.Ref != "" {
+		resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref}
+	} else if selection, ok := s.selectGoModule(ctx, projectDir, spec); ok {
+		resolution.ModulePath = selection.ModulePath
+		resolution.Version = selection.Version
+		if selection.Ref != "" {
+			resolution.Strategy = "go-module"
+			resolution.Ref = selection.Ref
+			materializedSelector += "?ref=" + url.QueryEscape(selection.Ref)
+		}
+	}
+	materialize := s.materialize
+	if materialize == nil {
+		materialize = remote.Materialize
+	}
+	result, err := materialize(ctx, materializedSelector)
+	if err != nil {
+		return remote.Result{}, remoteResolution{}, err
 	}
 	s.results[raw] = result
-	return result, nil
+	s.resolutions[raw] = resolution
+	return result, resolution, nil
+}
+
+func (s *remoteSession) selectGoModule(ctx context.Context, projectDir string, spec remote.Spec) (goModuleSelection, bool) {
+	if !s.modulesLoaded || s.modulesDir != projectDir {
+		s.modulesLoaded = true
+		s.modulesDir = projectDir
+		moduleLister := s.moduleLister
+		if moduleLister == nil {
+			moduleLister = listGoModules
+		}
+		s.modules, s.modulesErr = moduleLister(ctx, projectDir)
+	}
+	if s.modulesErr != nil {
+		return goModuleSelection{}, false
+	}
+	return resolveGoModule(spec, s.modules)
 }
 
 // materializeInput runs only in pack_execute, never while saving a view.
@@ -94,10 +155,15 @@ func materializeInput(ctx context.Context, in map[string]any) (map[string]any, e
 		cfg.TargetLabels = make(map[string]string)
 	}
 	var provenance []any
-	if err := materializeRemoteGroup(ctx, session, cfg.Targets, &cfg, &provenance); err != nil {
+	projectDir, cwdErr := os.Getwd()
+	if cwdErr != nil {
+		// Without a working directory, module inference safely falls back to HEAD.
+		projectDir = ""
+	}
+	if err := materializeRemoteGroup(ctx, session, cfg.Targets, &cfg, &provenance, projectDir); err != nil {
 		return nil, err
 	}
-	if err := materializeRemoteGroup(ctx, session, cfg.Files, &cfg, &provenance); err != nil {
+	if err := materializeRemoteGroup(ctx, session, cfg.Files, &cfg, &provenance, projectDir); err != nil {
 		return nil, err
 	}
 	if flowTransport {
@@ -116,12 +182,12 @@ func materializeInput(ctx context.Context, in map[string]any) (map[string]any, e
 	return out, nil
 }
 
-func materializeRemoteGroup(ctx context.Context, session *remoteSession, items []string, cfg *operators.PackConfig, provenance *[]any) error {
+func materializeRemoteGroup(ctx context.Context, session *remoteSession, items []string, cfg *operators.PackConfig, provenance *[]any, projectDir string) error {
 	for i, raw := range items {
 		if !remote.IsRemote(raw) {
 			continue
 		}
-		result, err := session.get(ctx, raw)
+		result, resolution, err := session.get(ctx, raw, projectDir)
 		if err != nil {
 			return fmt.Errorf("source %q: %w", raw, err)
 		}
@@ -138,7 +204,17 @@ func materializeRemoteGroup(ctx context.Context, session *remoteSession, items [
 				delete(values, raw)
 			}
 		}
-		*provenance = append(*provenance, map[string]any{"source": raw, "repository": result.Repository, "commit": result.Commit})
+		source := map[string]any{
+			"source": raw, "repository": result.Repository, "commit": result.Commit,
+			"resolution": resolution.Strategy, "resolved_ref": resolution.Ref,
+		}
+		if resolution.ModulePath != "" {
+			source["module_path"] = resolution.ModulePath
+		}
+		if resolution.Version != "" {
+			source["module_version"] = resolution.Version
+		}
+		*provenance = append(*provenance, source)
 	}
 	return nil
 }

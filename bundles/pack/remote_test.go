@@ -122,7 +122,7 @@ func TestRemoteMaterializePreservesMetadata(t *testing.T) {
 	if err := cleanup(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := session.get(ctx, raw); err == nil {
+	if _, _, err := session.get(ctx, raw, root); err == nil {
 		t.Fatal("closed session accepted a request")
 	}
 }
@@ -157,5 +157,49 @@ func TestRemoteConfiguredTargetExpansion(t *testing.T) {
 	paths, files, err := expandTargets([]string{"deps"}, cfg)
 	if err != nil || len(paths) != 1 || len(files) != 1 || !remote.IsRemote(paths[0]) || !remote.IsRemote(files[0]) {
 		t.Fatalf("%v %v %v", paths, files, err)
+	}
+}
+
+func TestConfiguredRemoteTargetUsesGoModuleVersion(t *testing.T) {
+	projectDir := t.TempDir()
+	t.Chdir(projectDir)
+	cfg := config.Config{TargetsMap: map[string]config.TargetGroup{
+		"deps": {Paths: []string{"github:acme/widget//pkg"}},
+	}}
+	targets, files, err := expandTargets([]string{"deps"}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cleanup := WithRemoteSession(context.Background())
+	defer cleanup()
+	session := remoteSessionForTest(t, ctx)
+	var materializedSelector string
+	session.moduleLister = func(context.Context, string) ([]goModule, error) {
+		return []goModule{{Path: "github.com/acme/widget", Version: "v1.2.3"}}, nil
+	}
+	session.materialize = func(_ context.Context, selector string) (remote.Result, error) {
+		materializedSelector = selector
+		return remote.Result{
+			Path: filepath.Join(projectDir, "_remote"), Root: filepath.Join(projectDir, "_remote"),
+			Repository: "https://github.com/acme/widget.git", Commit: strings.Repeat("b", 40),
+		}, nil
+	}
+
+	got, err := materializeInput(ctx, map[string]any{
+		"pack": operators.PackConfig{Targets: targets, Files: files},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if materializedSelector != "github:acme/widget//pkg?ref=refs%2Ftags%2Fv1.2.3" {
+		t.Fatalf("configured selector resolved to %q", materializedSelector)
+	}
+	sources, ok := got["remote_sources"].([]any)
+	if !ok || len(sources) != 1 {
+		t.Fatalf("configured remote provenance: %#v", got["remote_sources"])
+	}
+	provenance, ok := sources[0].(map[string]any)
+	if !ok || provenance["resolution"] != "go-module" || provenance["module_version"] != "v1.2.3" {
+		t.Fatalf("configured remote resolution: %#v", sources[0])
 	}
 }

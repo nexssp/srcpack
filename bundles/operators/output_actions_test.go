@@ -179,6 +179,85 @@ func TestReportOutputShowsPreviewWhenRequested(t *testing.T) {
 	ktest.RequireStringContains(t, stderr, "preview sentinel")
 }
 
+func TestOutputEnvelopeRetainsRemoteSources(t *testing.T) {
+	input := map[string]any{
+		"content": "rendered package",
+		"remote_sources": []any{map[string]any{
+			"source": "github:acme/widget", "resolution": "go-module", "module_version": "v1.2.3",
+			"resolved_ref": "refs/tags/v1.2.3", "commit": strings.Repeat("a", 40),
+		}},
+	}
+	envelope, err := outputEnvelopeFromMap(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(envelope.RemoteSources) != 1 || envelope.RemoteSources[0]["module_version"] != "v1.2.3" {
+		t.Fatalf("decoded remote sources: %#v", envelope.RemoteSources)
+	}
+	output := outputEnvelopeMap(envelope)
+	sources, ok := output["remote_sources"].([]map[string]any)
+	if !ok || len(sources) != 1 || sources[0]["commit"] != strings.Repeat("a", 40) {
+		t.Fatalf("output remote sources: %#v", output["remote_sources"])
+	}
+}
+
+func TestReportOutputListsRemoteProvenanceWithoutChangingRenderedContent(t *testing.T) {
+	content := "rendered source content must stay out of the report"
+	stderr := captureOutput(t, &os.Stderr, func() {
+		reportOutputAction(context.Background(), OutputEnvelope{
+			Policy: OutputPolicy{Color: "never"}, Content: content, ReportPrefix: "done ",
+			RemoteSources: []map[string]any{{
+				"source": "github:acme/widget//pkg", "resolution": "go-module",
+				"module_path": "github.com/acme/widget", "module_version": "v1.2.3",
+				"resolved_ref": "refs/tags/v1.2.3", "commit": strings.Repeat("b", 40),
+			}},
+		})
+	})
+	for _, want := range []string{
+		"Remote sources:", "github:acme/widget//pkg", "go-module", "github.com/acme/widget@v1.2.3",
+		"refs/tags/v1.2.3", strings.Repeat("b", 40),
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr report missing %q: %s", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, content) {
+		t.Fatalf("rendered content leaked into provenance report: %q", stderr)
+	}
+}
+
+func TestOutputPipelineReportsRemoteProvenance(t *testing.T) {
+	writeClipboard := func(string) error { return nil }
+	cfg, err := runner.BuildConfig(append(native.Bundles(), compiler.Bundle{
+		ID: "srcpack_output_provenance_test", Libraries: []action.Library{ioLibraryWithClipboardWriter(writeClipboard)},
+	}))
+	ktest.RequireNoError(t, err)
+	ctx := compiler.WithSourceLoader(context.Background(), nflows.Loader())
+	payload := map[string]any{
+		"policy": map[string]any{
+			"mode": "stdout", "path": "-", "copy": false, "quiet": false, "json": false,
+			"color": "never", "started_at": int64(0), "trailing_newline": false,
+		},
+		"content": "rendered package", "rendered_items": 1,
+		"remote_sources": []any{map[string]any{
+			"source": "github:acme/widget", "resolution": "go-module", "module_path": "github.com/acme/widget",
+			"module_version": "v1.2.3", "resolved_ref": "refs/tags/v1.2.3", "commit": strings.Repeat("c", 40),
+		}},
+	}
+	var stdout string
+	var runErr error
+	stderr := captureOutput(t, &os.Stderr, func() {
+		stdout = captureOutput(t, &os.Stdout, func() {
+			_, runErr = runner.Execute(ctx, cfg, "@include \"output.nflow\"\noutput.pipeline.emit_output", "remote_provenance_output.nflow", payload)
+		})
+	})
+	ktest.RequireNoError(t, runErr)
+	ktest.RequireEqual(t, stdout, "rendered package")
+	for _, want := range []string{"github:acme/widget", "go-module", "v1.2.3", "refs/tags/v1.2.3", strings.Repeat("c", 40)} {
+		ktest.RequireStringContains(t, stderr, want)
+	}
+}
+
 func TestCopyOutputRetainsEmptyStreamSemantics(t *testing.T) {
 	calls := 0
 	writeClipboard := func(value string) error { calls++; ktest.RequireEqual(t, value, ""); return nil }

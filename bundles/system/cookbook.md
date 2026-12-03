@@ -130,9 +130,12 @@ srcpack 'github:OWNER/REPO//PATH?ref=REF#source' -o remote-context.md
 
 # Combine local and remote code in one result
 srcpack 'internal/client#impl' 'github:OWNER/REPO//PATH?ref=REF#api' -o comparison.md
+
+# In a Go project, infer a matching module release when it is unambiguous
+srcpack 'github:OWNER/REPO//PATH#source' -o go-module-context.md
 ```
 
-Git must be installed. Percent-encode special characters in a remote path or ref when needed. Remote source cannot use the local-change flags above.
+An explicit `?ref=` always wins. Without it, srcpack uses a matching, unambiguous Go module release tag when the current project’s Go module graph identifies one safely; otherwise it falls back to the repository’s default revision. The graph lookup is read-only. `pack --json` includes each remote source’s resolution strategy, selected module version when applicable, ref, and fetched commit; non-quiet human-readable runs show the same details in the stderr summary. Git must be installed. Percent-encode special characters in a remote path or ref when needed. Remote source cannot use the local-change flags above.
 
 ## Print, save, preview, and browse a tree
 
