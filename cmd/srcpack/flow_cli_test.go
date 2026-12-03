@@ -165,6 +165,50 @@ func TestFlowCLIPackExportedOnly(t *testing.T) {
 	}
 }
 
+func TestFlowCLIPackProfileTestFileDefaults(t *testing.T) {
+	root := t.TempDir()
+	for name, contents := range map[string]string{
+		"main.go":      "package sample\nfunc ProductionMarker() {}\n",
+		"main_test.go": "package sample\nfunc TestOnlyMarker() {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+
+	for _, tc := range []struct {
+		profile   string
+		wantTests bool
+	}{
+		{profile: "source"},
+		{profile: "arch"},
+		{profile: "api"},
+		{profile: "impl"},
+		{profile: "compact"},
+		{profile: "dense"},
+		{profile: "with-tests", wantTests: true},
+	} {
+		t.Run(tc.profile, func(t *testing.T) {
+			stdout, _, err := captureFlowCLIStreams(t, func() error {
+				return execute(context.Background(), []string{
+					"pack", "--target", ".", "--profile", tc.profile, "--output", "-", "--quiet",
+				})
+			})
+			if err != nil {
+				t.Fatalf("srcpack pack --profile %s failed: %v", tc.profile, err)
+			}
+			if !strings.Contains(stdout, "ProductionMarker") {
+				t.Fatalf("profile %s omitted production source:\n%s", tc.profile, stdout)
+			}
+			gotTests := strings.Contains(stdout, "TestOnlyMarker")
+			if gotTests != tc.wantTests {
+				t.Fatalf("profile %s includes test source = %t, want %t:\n%s", tc.profile, gotTests, tc.wantTests, stdout)
+			}
+		})
+	}
+}
+
 func TestFlowCLIPackWarnsWhenOnlyBinaryFilesAreSelected(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "asset.bin"), []byte{0x00, 0x01, 0xff}, 0o600); err != nil {
