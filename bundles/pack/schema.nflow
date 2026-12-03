@@ -44,6 +44,7 @@
   max_lines_head    int  `cli:"max-lines-head" usage:"head lines to retain when truncating"`
   max_lines_tail    int  `cli:"max-lines-tail" usage:"tail lines to retain when truncating"`
   max_tokens        int  `cli:"max-tokens" usage:"maximum estimated source tokens to select (default 1100000)"`
+  max_files         int  `cli:"max-files" usage:"maximum included source files to select (default 4096)"`
   exported_only     bool  `cli:"exported-only" usage:"keep only exported declarations"`
   trim_indent       bool  `cli:"trim-indent" usage:"strip leading indentation"`
   trim_blank_lines  bool  `cli:"trim-blank-lines" usage:"collapse repeated blank lines"`

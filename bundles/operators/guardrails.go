@@ -12,7 +12,7 @@ import (
 const (
 	defaultMaxFileSize          int64 = 10 << 20 // 10 MiB
 	defaultMaxFilesScan         int64 = 200_000
-	defaultMaxFilesPerSelection int64 = 512 // Bound per-file memory amplification in pack runs.
+	defaultMaxFilesPerSelection int64 = 4096 // Bound per-file memory amplification in pack runs.
 	defaultMaxTokens            int64 = 1_100_000
 )
 
@@ -65,18 +65,21 @@ type selectionBudget struct {
 	selectedFiles int64
 }
 
-func newSelectionBudget(maxTokens int64) *selectionBudget {
+func newSelectionBudget(maxTokens, maxFiles int64) *selectionBudget {
 	if maxTokens <= 0 {
 		maxTokens = defaultMaxTokens
 	}
-	return &selectionBudget{maxTokens: maxTokens, maxFiles: defaultMaxFilesPerSelection}
+	if maxFiles <= 0 {
+		maxFiles = defaultMaxFilesPerSelection
+	}
+	return &selectionBudget{maxTokens: maxTokens, maxFiles: maxFiles}
 }
 
 func (b *selectionBudget) checkFile() error {
 	if b == nil || b.selectedFiles < b.maxFiles {
 		return nil
 	}
-	return fmt.Errorf("selection exceeds srcpack's default file limit of %d; narrow the selector", b.maxFiles)
+	return fmt.Errorf("selection exceeds --max-files=%d; narrow the selector or raise --max-files", b.maxFiles)
 }
 
 func (b *selectionBudget) check(size int64) error {

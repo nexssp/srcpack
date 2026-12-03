@@ -149,6 +149,7 @@ srcpack clean --dry-run          # preview cleanup
     --source-mode MODE   auto|local|remote (default: auto)
     --ext LIST
     --exclude LIST
+    --max-files N        (default: 4,096 included source files)
     --max-tokens N       (default: 1,100,000 estimated tokens)
 
 # Transformation

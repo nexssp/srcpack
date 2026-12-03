@@ -44,6 +44,7 @@ Options:
 	  --max-lines N        Target size for a full-source head/tail excerpt
 	  --max-lines-head N   Explicit head budget
 	--max-lines-tail N   Explicit tail budget
+	  --max-files N        Maximum included source files to select (default: 4,096)
 	  --max-tokens N       Maximum estimated source tokens to select (default: 1,100,000)
       --trim-blank-lines   Collapse consecutive blank lines
       --trim-indent        Strip leading indentation

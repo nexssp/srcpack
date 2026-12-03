@@ -131,7 +131,7 @@ Use `--include-config` when a code map needs build, tooling, or CI context. It a
 
 ### Selection limits
 
-Each pack selection is limited to 512 included files and, by default, about 1.1 million estimated source tokens. `--max-tokens` can raise the token estimate limit; the file-count limit is fixed. These guardrails limit selected input but are not a hard process-memory ceiling, so keep very large selections narrow.
+Each pack selection defaults to a maximum of 4,096 included source files and about 1.1 million estimated source tokens. Use `--max-files N` to raise the file-count limit, or `--max-tokens N` to raise the separate token limit. These guardrails limit selected input but are not a hard process-memory ceiling, so keep very large selections narrow.
 
 ## 20 useful commands before you configure anything
 

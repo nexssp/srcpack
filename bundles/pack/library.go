@@ -170,6 +170,7 @@ func typedInput(ctx context.Context, envelope map[string]any) (map[string]any, e
 	cli.Config.MaxLinesHead = intField(in, "max_lines_head")
 	cli.Config.MaxLinesTail = intField(in, "max_lines_tail")
 	cli.Config.MaxTokens = int64(intField(in, "max_tokens"))
+	cli.Config.MaxFiles = int64(intField(in, "max_files"))
 	cli.Config.Exclude = stringField(in, "exclude", "")
 	cli.Config.Prompt = stringField(in, promptField, "")
 	cli.Config.Editor = stringField(in, "editor", editorMarkdown)

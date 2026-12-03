@@ -126,7 +126,7 @@ func concisePackGuardrailError(message string) string {
 	if summary := conciseMaxTokensError(message); summary != "" {
 		return summary
 	}
-	const marker = "selection exceeds srcpack's default file limit of "
+	const marker = "selection exceeds --max-files="
 	start := strings.LastIndex(message, marker)
 	if start < 0 {
 		return ""
@@ -135,7 +135,7 @@ func concisePackGuardrailError(message string) string {
 	if newline := strings.IndexByte(summary, '\n'); newline >= 0 {
 		summary = summary[:newline]
 	}
-	if !strings.Contains(summary, "; narrow the selector") {
+	if !strings.Contains(summary, "; narrow the selector or raise --max-files") {
 		return ""
 	}
 	if open := strings.LastIndex(summary, " ("); open >= 0 && strings.HasSuffix(summary, ")") {

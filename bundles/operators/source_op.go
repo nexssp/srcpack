@@ -64,7 +64,7 @@ func SourceOperator() action.AnyStreamAction {
 		matcher := buildIgnoreMatcher(root, cfg.Exclude)
 		extensions := parseExtensions(cfg.Ext)
 		guardrails := NewGuardrails(cfg.MaxFileSize, cfg.MaxFilesScan)
-		budget := newSelectionBudget(cfg.MaxTokens)
+		budget := newSelectionBudget(cfg.MaxTokens, cfg.MaxFiles)
 		examples := cfg.Examples
 		if len(examples) == 0 {
 			examples = defaultExampleFolders

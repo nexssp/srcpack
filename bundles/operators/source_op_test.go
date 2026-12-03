@@ -136,12 +136,13 @@ func TestSource_MaxTokensCountsSelectedLineRange(t *testing.T) {
 	ktest.RequireEqual(t, string(collected[0].Content), "line")
 }
 
-func TestSource_FileCountBudgetRejects513thSelectedFileAcrossTargets(t *testing.T) {
+func TestSource_FileCountBudgetRejectsBeyondDefaultAcrossTargets(t *testing.T) {
+	const fileLimit = 4096
 	dir := t.TempDir()
-	for i := range 257 {
+	for i := range 2049 {
 		writeFile(t, dir, filepath.Join("first", fmt.Sprintf("file%03d.go", i)), "package p\n")
 	}
-	for i := range 256 {
+	for i := range 2048 {
 		writeFile(t, dir, filepath.Join("second", fmt.Sprintf("file%03d.go", i)), "package p\n")
 	}
 	t.Chdir(dir)
@@ -164,8 +165,43 @@ func TestSource_FileCountBudgetRejects513thSelectedFileAcrossTargets(t *testing.
 		emitted++
 		return true
 	})
-	ktest.RequireEqual(t, emitted, 512)
-	ktest.RequireErrorContains(t, streamErr, "file limit of 512")
+	ktest.RequireEqual(t, emitted, fileLimit)
+	ktest.RequireErrorContains(t, streamErr, "selection exceeds --max-files=4096")
+	ktest.RequireErrorContains(t, streamErr, "narrow the selector or raise --max-files")
+}
+
+func TestSource_FileCountBudgetHonorsMaxFilesAboveDefault(t *testing.T) {
+	const fileLimit = 4097
+	dir := t.TempDir()
+	for i := range 2049 {
+		writeFile(t, dir, filepath.Join("first", fmt.Sprintf("file%03d.go", i)), "package p\n")
+	}
+	for i := range 2049 {
+		writeFile(t, dir, filepath.Join("second", fmt.Sprintf("file%03d.go", i)), "package p\n")
+	}
+	t.Chdir(dir)
+
+	stream, err := operators.SourceOperator().DoStreamAny(context.Background(), operators.PackConfig{
+		Targets:  []string{"first", "second"},
+		MaxFiles: fileLimit,
+	})
+	ktest.RequireNoError(t, err)
+
+	emitted := 0
+	var streamErr error
+	stream(func(item any, itemErr error) bool {
+		if itemErr != nil {
+			streamErr = itemErr
+			return false
+		}
+		if _, ok := item.(operators.ParsedFile); !ok {
+			t.Fatalf("unexpected item type %T", item)
+		}
+		emitted++
+		return true
+	})
+	ktest.RequireEqual(t, emitted, fileLimit)
+	ktest.RequireErrorContains(t, streamErr, "selection exceeds --max-files=4097")
 }
 
 func TestSource_OmittedFilesDoNotConsumeFileCountLimit(t *testing.T) {

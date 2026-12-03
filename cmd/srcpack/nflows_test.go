@@ -121,7 +121,7 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 	}
 	for _, want := range []string{
 		"json", "quiet", "verbose",
-		"targets", "source_mode", "files", "ext", "only_sig", "include_config", "output", "plan", "max_tokens",
+		"targets", "source_mode", "files", "ext", "only_sig", "include_config", "output", "plan", "max_tokens", "max_files",
 	} {
 		ktest.RequireCondition(t, slices.Contains(names, want), "PackInput lacks %q; got %v", want, names)
 	}
@@ -246,8 +246,8 @@ func TestRunEntrypointPackMaxTokensStopsBeforeWritingOutput(t *testing.T) {
 }
 
 func TestRunEntrypointPackEnforcesDefaultFileLimit(t *testing.T) {
-	const fileLimit = 512
-	const bytesPerFile = 3_072 // Keep the 513-file selection below the default token ceiling.
+	const fileLimit = 4096
+	const bytesPerFile = 8 // Keep the selection below the separate default token ceiling.
 	for _, test := range []struct {
 		name      string
 		fileCount int
@@ -277,13 +277,41 @@ func TestRunEntrypointPackEnforcesDefaultFileLimit(t *testing.T) {
 				return
 			}
 
-			limitMessage := fmt.Sprintf("selection exceeds srcpack's default file limit of %d", fileLimit)
+			limitMessage := fmt.Sprintf("selection exceeds --max-files=%d; narrow the selector or raise --max-files", fileLimit)
 			ktest.RequireCondition(t, runErr != nil, "pack unexpectedly accepted %d small source files", test.fileCount)
 			ktest.RequireErrorContains(t, runErr, limitMessage)
 			var stderr bytes.Buffer
 			writeCLIError(&stderr, runErr, false)
 			if got := stderr.String(); !strings.HasPrefix(got, "srcpack: "+limitMessage) || strings.Count(got, "\n") != 1 {
 				t.Fatalf("file-limit diagnostic is not a single actionable line: %s", got)
+			}
+			if _, statErr := os.Stat(filepath.Join(root, "out.md")); !os.IsNotExist(statErr) {
+				t.Fatalf("output file stat error = %v, want no output file", statErr)
+			}
+		})
+	}
+}
+
+func TestRunEntrypointPackAndTreeHonorMaxFilesOverride(t *testing.T) {
+	for _, command := range []string{"pack", "tree"} {
+		t.Run(command, func(t *testing.T) {
+			root := t.TempDir()
+			for i := range 4 {
+				path := filepath.Join(root, fmt.Sprintf("file-%02d.go", i))
+				ktest.RequireNoError(t, os.WriteFile(path, []byte("package p\n"), 0o600))
+			}
+			t.Chdir(root)
+
+			handled, runErr := runEntrypoint(context.Background(), []string{
+				command, "--target", ".", "--max-files", "3", "--output", "out.md", "--no-copy", "--quiet",
+			})
+			ktest.RequireCondition(t, handled, "%s with --max-files must execute through the entrypoint host", command)
+			limitMessage := "selection exceeds --max-files=3; narrow the selector or raise --max-files"
+			ktest.RequireErrorContains(t, runErr, limitMessage)
+			var stderr bytes.Buffer
+			writeCLIError(&stderr, runErr, false)
+			if got := stderr.String(); !strings.HasPrefix(got, "srcpack: "+limitMessage) || strings.Count(got, "\n") != 1 {
+				t.Fatalf("%s max-files diagnostic is not a single actionable line: %s", command, got)
 			}
 			if _, statErr := os.Stat(filepath.Join(root, "out.md")); !os.IsNotExist(statErr) {
 				t.Fatalf("output file stat error = %v, want no output file", statErr)

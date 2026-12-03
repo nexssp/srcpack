@@ -88,6 +88,7 @@ func finishResolution(ctx context.Context, cli cliOptions, startedAt time.Time, 
 		MaxFileSize:    cli.Config.MaxFileSize,
 		MaxFilesScan:   cli.Config.MaxFilesScan,
 		MaxTokens:      cli.Config.MaxTokens,
+		MaxFiles:       cli.Config.MaxFiles,
 
 		// CLI overrides the per-target profile. Without these, a
 		// selector's `#source` silently wins over `--dense` and the
