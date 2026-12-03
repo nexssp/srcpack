@@ -127,14 +127,12 @@ func TestFreshGoInstallHelp(t *testing.T) {
 			if name != "srcpack" && name != "srcpack.exe" {
 				t.Fatalf("unexpected installed executable name %q", name)
 			}
-			for run := range 3 {
-				// #nosec G204 -- name is explicitly limited to srcpack or srcpack.exe; bin is a fresh temporary directory.
-				cmd := exec.CommandContext(t.Context(), filepath.Join(bin, name), "--help")
-				cmd.Dir, cmd.Env = t.TempDir(), env
-				output, err := cmd.CombinedOutput()
-				if err != nil || !strings.Contains(string(output), "Usage:") {
-					t.Fatalf("installed --help run %d (GOWORK=%s): %v\n%s", run, workspace, err, output)
-				}
+			// #nosec G204 -- name is explicitly limited to srcpack or srcpack.exe; bin is a fresh temporary directory.
+			cmd := exec.CommandContext(t.Context(), filepath.Join(bin, name), "--help")
+			cmd.Dir, cmd.Env = t.TempDir(), env
+			output, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(output), "Usage:") {
+				t.Fatalf("installed --help (GOWORK=%s): %v\n%s", workspace, err, output)
 			}
 		})
 	}

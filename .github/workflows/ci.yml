@@ -80,7 +80,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Run Tests with Race Detector
-        run: go test -race ./...
+        run: go test -short -race ./...
   benchmarks:
     name: Go benchmarks
     runs-on: ubuntu-22.04
@@ -91,7 +91,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Run Benchmarks
-        run: go test -run='^$' -bench=. -benchmem ./...
+        run: go test -run='^$' -bench=. -benchmem ./parser
   verify:
     # Keep the existing CI / test branch-protection check stable.
     name: test

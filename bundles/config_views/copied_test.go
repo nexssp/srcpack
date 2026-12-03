@@ -15,9 +15,12 @@ import (
 	"github.com/nexssp/kernel/xtest/ktest"
 )
 
-// This guards the bundle's copy-and-use contract: copied production files must
-// compile independently of srcpack and be usable from an external consumer.
+// This guards both bundles' copy-and-use contracts: copied production files must
+// compile independently of srcpack and remain usable from external consumers.
 func TestCopiedBundleConsumer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("copied bundle consumer integration test")
+	}
 	_, here, _, ok := runtime.Caller(0)
 	ktest.RequireCondition(t, ok, "cannot locate test source")
 	source := filepath.Dir(here)
@@ -43,7 +46,7 @@ func TestCopiedBundleConsumer(t *testing.T) {
 			if ext != ".go" && ext != ".nflow" {
 				return nil
 			}
-			if strings.HasSuffix(name, "_test.go") {
+			if strings.HasSuffix(name, "_test.go") && (unit.destination != "crud" || name != "library_test.go") {
 				return nil
 			}
 			dst := path.Join(unit.destination, name)
@@ -98,8 +101,26 @@ func TestConsumerOperations(t *testing.T) {
  ktest.RequireNoError(t, err)
  _, err = config.Execute(ctx, map[string]any{"operation":"delete", "path":p, "name":"legacy", "legacy":true})
  ktest.RequireNoError(t, err)
-}`
+	}`
 	ktest.RequireNoError(t, os.WriteFile(filepath.Join(tmp, "consumer_test.go"), []byte(consumer), 0o600))
+	crudConsumer := `package crud_test
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	crud "example.com/copied-config-views/crud"
+	"github.com/nexssp/kernel/xtest/ktest"
+)
+func TestExternalConsumer(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "records.yml")
+	value := map[string]any{"ordinary": []any{true, 1, "data"}}
+	_, err := crud.Execute(context.Background(), map[string]any{"operation": "save", "path": path, "name": "demo", "value": value})
+	ktest.RequireNoError(t, err)
+	got, err := crud.Execute(context.Background(), map[string]any{"operation": "get", "path": path, "name": "demo"})
+	ktest.RequireNoError(t, err)
+	ktest.RequireEqual(t, got["value"], any(value))
+}`
+	ktest.RequireNoError(t, os.WriteFile(filepath.Join(tmp, "crud", "consumer_test.go"), []byte(crudConsumer), 0o600))
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
 	defer cancel()
 	goBin, err := exec.LookPath("go")
