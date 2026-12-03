@@ -143,6 +143,28 @@ func TestFlowCLIPackSummaryStartsWithOriginalCommand(t *testing.T) {
 	}
 }
 
+func TestFlowCLIPackExportedOnly(t *testing.T) {
+	root := materializeWorkspace(t, map[string]string{
+		"main.go": "package main\n\nfunc Public() {}\n\nfunc private() {}\n",
+	})
+	t.Chdir(root)
+
+	stdout, _, err := captureFlowCLIStreams(t, func() error {
+		return execute(context.Background(), []string{
+			"pack", "--file", "main.go", "--exported-only", "--output", "-", "--quiet",
+		})
+	})
+	if err != nil {
+		t.Fatalf("srcpack pack --exported-only failed: %v", err)
+	}
+	if !strings.Contains(stdout, "func Public()") {
+		t.Fatalf("exported declaration missing from output:\n%s", stdout)
+	}
+	if strings.Contains(stdout, "func private()") {
+		t.Fatalf("unexported declaration unexpectedly included:\n%s", stdout)
+	}
+}
+
 func TestFlowCLIPackWarnsWhenOnlyBinaryFilesAreSelected(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "asset.bin"), []byte{0x00, 0x01, 0xff}, 0o600); err != nil {
