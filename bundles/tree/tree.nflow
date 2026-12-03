@@ -15,6 +15,7 @@
 @schema TreeInput struct {
   CommonFlags
   targets           []string  `cli:"target,t" usage:"local paths or github:owner/repo//path?ref=REF (repeatable)"`
+  source_mode       string  `cli:"source-mode" config:"true" usage:"GitHub source lookup mode: auto, local, or remote"`
   selectors         []string  `cli:"positional" usage:"local or GitHub selectors; #profile, ~excludes, @prompt"`
   files             []string  `cli:"file,f" usage:"explicit files to include (repeatable)"`
   ext               string  `cli:"ext" usage:"comma-separated file extensions"`

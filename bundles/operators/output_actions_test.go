@@ -214,7 +214,7 @@ func TestReportOutputListsRemoteProvenanceWithoutChangingRenderedContent(t *test
 		})
 	})
 	for _, want := range []string{
-		"Remote sources:", "github:acme/widget//pkg", "go-module", "github.com/acme/widget@v1.2.3",
+		"GitHub selector sources:", "github:acme/widget//pkg", "go-module", "github.com/acme/widget@v1.2.3",
 		"refs/tags/v1.2.3", strings.Repeat("b", 40),
 	} {
 		if !strings.Contains(stderr, want) {
@@ -223,6 +223,27 @@ func TestReportOutputListsRemoteProvenanceWithoutChangingRenderedContent(t *test
 	}
 	if strings.Contains(stderr, content) {
 		t.Fatalf("rendered content leaked into provenance report: %q", stderr)
+	}
+}
+
+func TestReportOutputShowsDirtyLocalCheckoutProvenance(t *testing.T) {
+	stderr := captureOutput(t, &os.Stderr, func() {
+		reportOutputAction(context.Background(), OutputEnvelope{
+			Policy: OutputPolicy{Color: "never"},
+			RemoteSources: []map[string]any{{
+				"source": "github:nexssp/flow//pkg", "source_mode": "local", "requested_mode": "auto",
+				"resolution": "local-worktree", "local_path": "/workspace/flow", "branch": "feature/work",
+				"working_tree": "dirty", "dirty_paths": float64(3), "commit": strings.Repeat("d", 40),
+			}},
+		})
+	})
+	for _, want := range []string{
+		"mode=local", "requested=auto", "local-worktree", "checkout=/workspace/flow",
+		"branch=feature/work", "working-tree=dirty", "changed-paths=3", strings.Repeat("d", 40),
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr report missing %q: %s", want, stderr)
+		}
 	}
 }
 

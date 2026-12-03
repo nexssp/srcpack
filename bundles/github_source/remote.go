@@ -32,6 +32,11 @@ type Result struct {
 	Root       string // absolute path to the repository checkout, including its private .git directory
 	Commit     string // full commit object ID
 	Repository string // canonical https://github.com/owner/repository.git URL
+	SourceMode string // auto-resolved source type: remote or local
+	LocalPath  string // checkout root when SourceMode is local
+	Branch     string // checked-out branch when SourceMode is local
+	Dirty      bool   // whether the selected local source has uncommitted changes
+	DirtyPaths int    // number of changed paths in the selected local source
 
 	workDir string
 }
@@ -254,7 +259,7 @@ func materializeURL(ctx context.Context, spec Spec, remoteURL string, allowFile 
 		return Result{}, fmt.Errorf("resolve repository root path: %w", err)
 	}
 	keep = true
-	return Result{Path: abs, Root: rootAbs, Commit: commit, Repository: remoteURL, workDir: workDir}, nil
+	return Result{Path: abs, Root: rootAbs, Commit: commit, Repository: remoteURL, SourceMode: SourceModeRemote, workDir: workDir}, nil
 }
 
 func initializeGit(ctx context.Context, workDir, remoteURL string, allowFile bool) (string, gitRunner, error) {
@@ -413,7 +418,7 @@ func escapeSparsePattern(path string) string {
 	return b.String()
 }
 
-func checkSymlinks(root, target string) error {
+func checkSymlinks(root, target string, ignoredDirectories ...string) error {
 	rootReal, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return fmt.Errorf("resolve repository root: %w", err)
@@ -452,6 +457,9 @@ func checkSymlinks(root, target string) error {
 			if walkErr != nil {
 				return walkErr
 			}
+			if path != target && d.IsDir() && isIgnoredDirectory(d.Name(), ignoredDirectories) {
+				return filepath.SkipDir
+			}
 			if d.Type()&os.ModeSymlink != 0 {
 				return fmt.Errorf("selected source contains unsupported symlink %q", path)
 			}
@@ -462,6 +470,15 @@ func checkSymlinks(root, target string) error {
 		}
 	}
 	return nil
+}
+
+func isIgnoredDirectory(name string, ignoredDirectories []string) bool {
+	for _, ignored := range ignoredDirectories {
+		if strings.EqualFold(name, ignored) {
+			return true
+		}
+	}
+	return false
 }
 
 func within(root, path string) bool {

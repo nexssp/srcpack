@@ -42,6 +42,7 @@
       command: .command ?? "pack",
       workspace: .stats.directory ?? "",
       profile: .stats.profile ?? "default",
+      source_mode: .pack.source_mode ?? "auto",
       targets: .pack.targets ?? [],
       explicit_files: .pack.files ?? [],
       target_profiles: .pack.target_profiles ?? {},
@@ -117,6 +118,7 @@
     "Command: " + .report.command + "\n" +
     "Workspace: " + .report.workspace + "\n" +
     "Profile: " + .report.profile + "\n" +
+    "Source mode: " + .report.source_mode + "\n" +
     "Editor: " + .report.editor + "\n" +
     "Prompt source: " + .report.prompt_source + "\n" +
     "Normal pack output (not written): mode=" + .report.normal_output_mode + ", path=" + .report.output_path + "\n" +

@@ -11,6 +11,8 @@ import (
 
 	"github.com/nexssp/kernel/xerr"
 	"gopkg.in/yaml.v3"
+
+	remote "github.com/nexssp/srcpack/bundles/github_source"
 )
 
 //go:embed defaults/default_config.yml
@@ -144,6 +146,9 @@ func Load(rootDir, explicitPath string) (Config, error) {
 		return Config{}, xerr.Validation("parse config "+path, err)
 	}
 	mergeUserConfig(&cfg, &user)
+	if err := remote.ValidateSourceMode(cfg.SourceMode); err != nil {
+		return Config{}, xerr.Validation("validate config "+path, err)
+	}
 	finalizeProfiles(&cfg)
 	return cfg, nil
 }
@@ -197,6 +202,9 @@ func registerBuiltinProfiles(cfg *Config) {
 // merge for map values.
 func mergeUserConfig(dst, src *Config) {
 	MergeProfile(&dst.Profile, src.Profile)
+	if src.SourceMode != "" {
+		dst.SourceMode = src.SourceMode
+	}
 
 	maps.Copy(dst.Prompts, src.Prompts)
 	maps.Copy(dst.Editors, src.Editors)

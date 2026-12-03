@@ -268,44 +268,91 @@ func reportRemoteSources(sources []map[string]any) {
 	if len(sources) == 0 {
 		return
 	}
-	fmt.Fprintln(os.Stderr, "Remote sources:")
+	fmt.Fprintln(os.Stderr, "GitHub selector sources:")
 	for _, source := range sources {
-		locator, _ := source["source"].(string)
-		if locator == "" {
-			locator = "(unknown source)"
-		}
-		details := make([]string, 0, 7)
-		if resolution, ok := source["resolution"].(string); ok && resolution != "" {
-			details = append(details, resolution)
-		}
-		if ecosystem, ok := source["ecosystem"].(string); ok && ecosystem != "" {
-			details = append(details, "ecosystem="+ecosystem)
-		}
-		if packageName, ok := source["package"].(string); ok && packageName != "" {
-			details = append(details, "package="+packageName)
-		}
-		if packageVersion, ok := source["package_version"].(string); ok && packageVersion != "" {
-			details = append(details, "package-version="+packageVersion)
-		}
-		modulePath, _ := source["module_path"].(string)
-		moduleVersion, _ := source["module_version"].(string)
-		if modulePath != "" || moduleVersion != "" {
-			module := modulePath
-			if moduleVersion != "" {
-				module += "@" + moduleVersion
-			}
-			details = append(details, "module="+module)
-		}
-		if ref, ok := source["resolved_ref"].(string); ok && ref != "" {
-			details = append(details, "ref="+ref)
-		}
-		if commit, ok := source["commit"].(string); ok && commit != "" {
-			details = append(details, "commit="+commit)
-		}
-		if len(details) == 0 {
-			fmt.Fprintf(os.Stderr, "  - %s\n", locator)
-			continue
-		}
-		fmt.Fprintf(os.Stderr, "  - %s (%s)\n", locator, strings.Join(details, "; "))
+		reportRemoteSource(source)
 	}
+}
+
+type sourceStringField struct {
+	key   string
+	label string
+}
+
+func reportRemoteSource(source map[string]any) {
+	locator := sourceString(source, "source")
+	if locator == "" {
+		locator = "(unknown source)"
+	}
+	details := remoteSourceDetails(source)
+	if len(details) == 0 {
+		fmt.Fprintf(os.Stderr, "  - %s\n", locator)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "  - %s (%s)\n", locator, strings.Join(details, "; "))
+}
+
+func remoteSourceDetails(source map[string]any) []string {
+	details := make([]string, 0, 12)
+	details = appendSourceStrings(details, source,
+		sourceStringField{"source_mode", "mode="},
+		sourceStringField{"requested_mode", "requested="},
+		sourceStringField{"resolution", ""},
+		sourceStringField{"local_path", "checkout="},
+		sourceStringField{"branch", "branch="},
+		sourceStringField{"working_tree", "working-tree="},
+	)
+	if dirtyPaths := numericCount(source["dirty_paths"]); dirtyPaths > 0 {
+		details = append(details, fmt.Sprintf("changed-paths=%d", dirtyPaths))
+	}
+	details = appendSourceStrings(details, source,
+		sourceStringField{"ecosystem", "ecosystem="},
+		sourceStringField{"package", "package="},
+		sourceStringField{"package_version", "package-version="},
+	)
+	modulePath := sourceString(source, "module_path")
+	moduleVersion := sourceString(source, "module_version")
+	if modulePath != "" || moduleVersion != "" {
+		module := modulePath
+		if moduleVersion != "" {
+			module += "@" + moduleVersion
+		}
+		details = append(details, "module="+module)
+	}
+	return appendSourceStrings(details, source,
+		sourceStringField{"resolved_ref", "ref="},
+		sourceStringField{"commit", "commit="},
+	)
+}
+
+func appendSourceStrings(details []string, source map[string]any, fields ...sourceStringField) []string {
+	for _, field := range fields {
+		if value := sourceString(source, field.key); value != "" {
+			if field.label == "" {
+				details = append(details, value)
+			} else {
+				details = append(details, field.label+value)
+			}
+		}
+	}
+	return details
+}
+
+func sourceString(source map[string]any, key string) string {
+	value, _ := source[key].(string)
+	return value
+}
+
+func numericCount(value any) int {
+	switch n := value.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		if n >= 0 && n <= float64(int(^uint(0)>>1)) {
+			return int(n)
+		}
+	}
+	return 0
 }

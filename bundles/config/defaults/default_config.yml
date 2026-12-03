@@ -2,6 +2,8 @@
 # srcpack Configuration Defaults (Embedded)
 # =============================================================================
 
+source_mode: auto
+
 prompts:
   default: |-
     You are an expert software engineer reviewing the provided source code.

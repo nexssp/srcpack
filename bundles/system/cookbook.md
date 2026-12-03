@@ -137,6 +137,19 @@ srcpack 'github:OWNER/REPO//PATH#source' -o pinned-context.md
 
 An explicit `?ref=` always wins. Without it, srcpack can use Go module release tags; JavaScript/TypeScript Git commits from `package-lock.json` (or explicit commit/tag refs in `package.json` when no lock exists); locked Git revisions from Cargo metadata; Git source commits in `composer.lock`; or exact NFlow `@require` versions with an unambiguous Go module mapping. Registry package versions, ranges, moving branches, archive downloads, and `@nflow_version` are not treated as Git refs. Unavailable or malformed metadata contributes no pin; if there is no other reliable matching pin, or matching evidence conflicts or is uncertain, srcpack uses the repository’s default revision. These lookups do not install dependencies or edit manifests/lockfiles; Cargo runs with `--locked --offline`. `pack --json` includes each remote source’s strategy, ecosystem/package, resolved ref, and fetched commit, along with module path/version where relevant; non-quiet runs show the same provenance on stderr. Git must be installed. Percent-encode special characters in a remote path or ref when needed. Remote source cannot use the local-change flags above.
 
+GitHub selectors default to `auto`: srcpack prefers a nearby checkout only when its Git `origin` matches the selector, and otherwise fetches GitHub. Use `--source-mode remote` to always fetch, or `--source-mode local` to require one unambiguous matching checkout. `--source-mode` also applies to `tree`; the `source_mode` key in `nexss.srcpack.yml` sets the default. An explicit `?ref=` stays remote in `auto` and is rejected in `local`. Provenance reports the requested and actual mode; local entries include checkout path, commit, branch, and clean/dirty state.
+
+```sh
+# Use a matching nearby checkout when available (the default)
+srcpack --source-mode auto 'github:nexssp/flow//compiler#source' -o compiler.md
+
+# Always use GitHub, even if a local checkout matches
+srcpack --source-mode remote 'github:nexssp/flow//compiler?ref=v0.70.0#source' -o compiler.md
+
+# Require local content; this intentionally rejects ?ref= selectors
+srcpack --source-mode local 'github:nexssp/flow//compiler#source' -o compiler.md
+```
+
 ## Print, save, preview, and browse a tree
 
 ```sh

@@ -34,6 +34,11 @@ type remoteSession struct {
 type remoteResolution struct {
 	Strategy       string
 	Ref            string
+	SourceMode     string
+	LocalPath      string
+	Branch         string
+	Dirty          bool
+	DirtyPaths     int
 	ModulePath     string
 	Version        string
 	Ecosystem      string
@@ -57,7 +62,8 @@ func (s *remoteSession) close() error {
 	defer s.mu.Unlock()
 	s.closed = true
 	var first error
-	for key, result := range s.results {
+	for key := range s.results {
+		result := s.results[key]
 		if err := result.Close(); err != nil && first == nil {
 			first = err
 		}
@@ -66,37 +72,87 @@ func (s *remoteSession) close() error {
 	return first
 }
 
-func (s *remoteSession) get(ctx context.Context, raw, projectDir string) (remote.Result, remoteResolution, error) {
+func (s *remoteSession) get(ctx context.Context, raw, projectDir string, sourceModes ...string) (remote.Result, remoteResolution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return remote.Result{}, remoteResolution{}, errors.New("remote source session is closed")
 	}
-	if result, ok := s.results[raw]; ok {
-		resolution, hasResolution := s.resolutions[raw]
-		if !hasResolution {
-			resolution = remoteResolution{Strategy: "default-branch", Ref: "HEAD"}
-			if spec, err := remote.Parse(raw); err == nil && spec.Ref != "" {
-				resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref}
-			}
-		}
-		return result, resolution, nil
-	}
 	spec, err := remote.Parse(raw)
 	if err != nil {
 		return remote.Result{}, remoteResolution{}, err
 	}
-	resolution := remoteResolution{Strategy: "default-branch", Ref: "HEAD"}
+	sourceMode := remote.SourceModeAuto
+	if len(sourceModes) > 0 && sourceModes[0] != "" {
+		sourceMode = sourceModes[0]
+	}
+	if modeErr := remote.ValidateSourceMode(sourceMode); modeErr != nil {
+		return remote.Result{}, remoteResolution{}, modeErr
+	}
+	if sourceMode == remote.SourceModeLocal && spec.Ref != "" {
+		return remote.Result{}, remoteResolution{}, errors.New("source_mode=local cannot use an explicit ?ref; choose auto or remote")
+	}
+	cacheKey := remoteSourceCacheKey(raw, sourceMode)
+	if result, ok := s.results[cacheKey]; ok {
+		resolution, hasResolution := s.resolutions[cacheKey]
+		if !hasResolution {
+			resolution = remoteResolution{Strategy: "default-branch", Ref: "HEAD", SourceMode: remote.SourceModeRemote}
+			if spec.Ref != "" {
+				resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref, SourceMode: remote.SourceModeRemote}
+			}
+		}
+		return result, resolution, nil
+	}
+	local, resolution, found, err := s.resolveLocal(ctx, raw, projectDir, spec, sourceMode)
+	if err != nil {
+		return remote.Result{}, remoteResolution{}, err
+	}
+	if found {
+		s.results[cacheKey] = local
+		s.resolutions[cacheKey] = resolution
+		return local, resolution, nil
+	}
+	return s.resolveRemote(ctx, raw, projectDir, spec, cacheKey)
+}
+
+func (s *remoteSession) resolveLocal(ctx context.Context, raw, projectDir string, spec remote.Spec, sourceMode string) (remote.Result, remoteResolution, bool, error) {
+	if sourceMode == remote.SourceModeRemote || spec.Ref != "" {
+		return remote.Result{}, remoteResolution{}, false, nil
+	}
+	local, found, err := remote.FindLocal(ctx, raw, projectDir)
+	if err != nil {
+		if sourceMode == remote.SourceModeAuto && errors.Is(err, remote.ErrAmbiguousLocalCheckouts) {
+			return remote.Result{}, remoteResolution{}, false, nil
+		}
+		return remote.Result{}, remoteResolution{}, false, err
+	}
+	if !found {
+		if sourceMode == remote.SourceModeLocal {
+			return remote.Result{}, remoteResolution{}, false, fmt.Errorf("source_mode=local requires a nearby checkout whose origin matches github:%s; use --source-mode auto or remote", spec.Repo)
+		}
+		return remote.Result{}, remoteResolution{}, false, nil
+	}
+	resolution := remoteResolution{
+		Strategy: "local-worktree", Ref: "HEAD", SourceMode: remote.SourceModeLocal,
+		LocalPath: local.LocalPath, Branch: local.Branch, Dirty: local.Dirty, DirtyPaths: local.DirtyPaths,
+	}
+	return local, resolution, true, nil
+}
+
+func (s *remoteSession) resolveRemote(ctx context.Context, raw, projectDir string, spec remote.Spec, cacheKey string) (remote.Result, remoteResolution, error) {
+	resolution := remoteResolution{Strategy: "default-branch", Ref: "HEAD", SourceMode: remote.SourceModeRemote}
 	materializedSelector := raw
 	if spec.Ref != "" {
-		resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref}
+		resolution = remoteResolution{Strategy: "explicit-ref", Ref: spec.Ref, SourceMode: remote.SourceModeRemote}
 	} else {
 		selection, ok := s.selectVersion(ctx, projectDir, spec)
 		if ok {
 			resolution = selection
+			resolution.SourceMode = remote.SourceModeRemote
 			materializedSelector += "?ref=" + url.QueryEscape(selection.Ref)
 		} else if selection.ModulePath != "" {
 			resolution = selection
+			resolution.SourceMode = remote.SourceModeRemote
 		}
 	}
 	materialize := s.materialize
@@ -107,9 +163,16 @@ func (s *remoteSession) get(ctx context.Context, raw, projectDir string) (remote
 	if err != nil {
 		return remote.Result{}, remoteResolution{}, err
 	}
-	s.results[raw] = result
-	s.resolutions[raw] = resolution
+	s.results[cacheKey] = result
+	s.resolutions[cacheKey] = resolution
 	return result, resolution, nil
+}
+
+func remoteSourceCacheKey(raw, sourceMode string) string {
+	if sourceMode == remote.SourceModeAuto {
+		return raw
+	}
+	return raw + "\x00source-mode=" + sourceMode
 }
 
 func (s *remoteSession) loadGoModules(ctx context.Context, projectDir string) ([]goModule, bool) {
@@ -145,6 +208,12 @@ func materializeInput(ctx context.Context, in map[string]any) (map[string]any, e
 	if !hasRemoteTargets(cfg.Targets, cfg.Files) {
 		return in, nil
 	}
+	if cfg.SourceMode == "" {
+		cfg.SourceMode = remote.SourceModeAuto
+	}
+	if err := remote.ValidateSourceMode(cfg.SourceMode); err != nil {
+		return nil, err
+	}
 	if err := validateRemoteOptions(cfg); err != nil {
 		return nil, err
 	}
@@ -167,10 +236,10 @@ func materializeInput(ctx context.Context, in map[string]any) (map[string]any, e
 		// Without a working directory, module inference safely falls back to HEAD.
 		projectDir = ""
 	}
-	if err := materializeRemoteGroup(ctx, session, cfg.Targets, &cfg, &provenance, projectDir); err != nil {
+	if err := materializeSourceGroup(ctx, session, cfg.Targets, &cfg, &provenance, projectDir); err != nil {
 		return nil, err
 	}
-	if err := materializeRemoteGroup(ctx, session, cfg.Files, &cfg, &provenance, projectDir); err != nil {
+	if err := materializeSourceGroup(ctx, session, cfg.Files, &cfg, &provenance, projectDir); err != nil {
 		return nil, err
 	}
 	if flowTransport {
@@ -189,12 +258,12 @@ func materializeInput(ctx context.Context, in map[string]any) (map[string]any, e
 	return out, nil
 }
 
-func materializeRemoteGroup(ctx context.Context, session *remoteSession, items []string, cfg *operators.PackConfig, provenance *[]any, projectDir string) error {
+func materializeSourceGroup(ctx context.Context, session *remoteSession, items []string, cfg *operators.PackConfig, provenance *[]any, projectDir string) error {
 	for i, raw := range items {
 		if !remote.IsRemote(raw) {
 			continue
 		}
-		result, resolution, err := session.get(ctx, raw, projectDir)
+		result, resolution, err := session.get(ctx, raw, projectDir, cfg.SourceMode)
 		if err != nil {
 			return fmt.Errorf("source %q: %w", raw, err)
 		}
@@ -204,7 +273,11 @@ func materializeRemoteGroup(ctx context.Context, session *remoteSession, items [
 		}
 		items[i] = result.Path
 		cfg.TargetRoots[result.Path] = result.Root
-		cfg.TargetLabels[result.Path] = "github/" + spec.Repo + "@" + result.Commit
+		label := "github/"
+		if resolution.SourceMode == remote.SourceModeLocal {
+			label = "local/"
+		}
+		cfg.TargetLabels[result.Path] = label + spec.Repo + "@" + result.Commit
 		for _, values := range []map[string]string{cfg.TargetProfiles, cfg.TargetExcludes, cfg.TargetPrompts} {
 			if value, ok := values[raw]; ok {
 				values[result.Path] = value
@@ -214,6 +287,18 @@ func materializeRemoteGroup(ctx context.Context, session *remoteSession, items [
 		source := map[string]any{
 			"source": raw, "repository": result.Repository, "commit": result.Commit,
 			"resolution": resolution.Strategy, "resolved_ref": resolution.Ref,
+			"source_mode": resolution.SourceMode, "requested_mode": cfg.SourceMode,
+		}
+		if resolution.LocalPath != "" {
+			source["local_path"] = resolution.LocalPath
+			source["working_tree"] = "clean"
+			if resolution.Dirty {
+				source["working_tree"] = "dirty"
+			}
+			source["dirty_paths"] = resolution.DirtyPaths
+			if resolution.Branch != "" {
+				source["branch"] = resolution.Branch
+			}
 		}
 		if resolution.Ecosystem != "" {
 			source["ecosystem"] = resolution.Ecosystem

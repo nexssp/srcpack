@@ -27,6 +27,7 @@ func TestPlanRealBinaryCLI(t *testing.T) {
 		for _, want := range []string{
 			"srcpack plan (schema v1)",
 			"Profile: arch",
+			"Source mode: auto",
 			"Targets:\n  - src",
 			"no-tests=true",
 			"scan: not_run",
@@ -82,6 +83,9 @@ func TestPlanRealBinaryCLI(t *testing.T) {
 		}
 		if planValue["schema_version"] != float64(1) || planValue["mode"] != "plan" {
 			t.Fatalf("unexpected plan envelope: %#v", planValue)
+		}
+		if planValue["source_mode"] != "auto" {
+			t.Fatalf("source mode missing from plan envelope: %#v", planValue["source_mode"])
 		}
 		if planValue["candidate_files_enumerated"] != false {
 			t.Fatalf("plan must not claim an enumerated candidate list: %#v", planValue)

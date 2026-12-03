@@ -15,6 +15,7 @@ type StatEntry struct {
 
 type PackConfig struct {
 	Targets        []string          `json:"targets" cli:"targets,target,t"`
+	SourceMode     string            `json:"source_mode,omitempty"`
 	Files          []string          `json:"files" cli:"files,file,f"`
 	TargetProfiles map[string]string `json:"target_profiles"`
 	TargetExcludes map[string]string `json:"target_excludes"`

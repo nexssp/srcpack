@@ -54,6 +54,7 @@ func finishResolution(ctx context.Context, cli cliOptions, startedAt time.Time, 
 
 	out.Pack = operators.PackConfig{
 		Targets:        paths,
+		SourceMode:     plan.SourceMode,
 		Files:          files,
 		Editor:         cli.Config.Editor,
 		NeedFuncCount:  (!cli.Config.Quiet && !cli.JSON) || opts.TreeOnly,

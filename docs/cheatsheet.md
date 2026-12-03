@@ -24,6 +24,16 @@ srcpack cookbook
 
 Folder selectors already include files recursively. The default summary tree shows each selected folder as a top-level entry; `--tree-depth N` reveals additional levels under every selected folder, while a trailing `/...` (or `\...` on Windows) recursively expands only that selector's branch in the summary.
 
+## GitHub source mode
+
+```sh
+srcpack --source-mode auto   'github:OWNER/REPO//PATH#source'       # matching nearby checkout, else GitHub (default)
+srcpack --source-mode local  'github:OWNER/REPO//PATH#source'       # require one matching checkout
+srcpack --source-mode remote 'github:OWNER/REPO//PATH?ref=TAG#source' # always fetch; explicit refs stay remote in auto
+```
+
+The `source_mode` config key also accepts `auto`, `local`, or `remote`. Local provenance includes the checkout, commit, branch, and clean/dirty state. `local` rejects explicit `?ref=` selectors.
+
 ## Profiles
 
 | Profile | Bodies | Comments | Tests |
@@ -136,6 +146,7 @@ srcpack clean --dry-run          # preview cleanup
 -t, --target PATH
 -f, --file PATH
 -p, --profile NAME
+    --source-mode MODE   auto|local|remote (default: auto)
     --ext LIST
     --exclude LIST
     --max-tokens N       (default: 1,100,000 estimated tokens)
@@ -221,6 +232,8 @@ Genuinely sliced file headers inline their inclusive 1-based source range, such 
 
 ```yaml
 # nexss.srcpack.yml
+
+source_mode: auto
 
 prompts:
   security: "Audit for auth bypasses."

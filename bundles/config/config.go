@@ -19,6 +19,7 @@ type Config struct {
 	Prompts    map[string]string       `yaml:"prompts,omitempty" json:"prompts,omitempty"`
 	Editors    map[string]EditorFormat `yaml:"editors,omitempty" json:"editors,omitempty"`
 	TargetsMap map[string]TargetGroup  `yaml:"targets,omitempty" json:"targets,omitempty"`
+	SourceMode string                  `yaml:"source_mode,omitempty" json:"source_mode,omitempty"`
 	Views      map[string][]string     `yaml:"views,omitempty"   json:"views,omitempty"`
 	Profile    `yaml:",inline"`
 	Profiles   map[string]Profile `yaml:"profiles,omitempty" json:"profiles,omitempty"`

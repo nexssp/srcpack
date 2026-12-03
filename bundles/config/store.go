@@ -14,15 +14,16 @@ import (
 // defaults, no built-in profiles. Used exclusively for read-modify-
 // write operations; runtime consumers use Config.
 type UserConfig struct {
-	Prompts  map[string]string       `yaml:"prompts,omitempty"`
-	Prompt   *FlexibleText           `yaml:"prompt,omitempty"`
-	Options  *ConfigOptions          `yaml:"options,omitempty"`
-	Editor   string                  `yaml:"editor,omitempty"`
-	Dir      []DirEntry              `yaml:"dir,omitempty"`
-	Targets  map[string]TargetGroup  `yaml:"targets,omitempty"`
-	Profiles map[string]Profile      `yaml:"profiles,omitempty"`
-	Editors  map[string]EditorFormat `yaml:"editors,omitempty"`
-	Views    map[string][]string     `yaml:"views,omitempty"`
+	Prompts    map[string]string       `yaml:"prompts,omitempty"`
+	Prompt     *FlexibleText           `yaml:"prompt,omitempty"`
+	Options    *ConfigOptions          `yaml:"options,omitempty"`
+	Editor     string                  `yaml:"editor,omitempty"`
+	Dir        []DirEntry              `yaml:"dir,omitempty"`
+	Targets    map[string]TargetGroup  `yaml:"targets,omitempty"`
+	Profiles   map[string]Profile      `yaml:"profiles,omitempty"`
+	Editors    map[string]EditorFormat `yaml:"editors,omitempty"`
+	SourceMode string                  `yaml:"source_mode,omitempty"`
+	Views      map[string][]string     `yaml:"views,omitempty"`
 }
 
 // ConfigStore reads and writes nexss.srcpack.yml. Every write goes

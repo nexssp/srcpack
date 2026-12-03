@@ -155,6 +155,12 @@ func typedInput(ctx context.Context, envelope map[string]any) (map[string]any, e
 	cli.Config.Color = stringField(in, "color", "auto")
 	cli.Config.Mask = boolField(in, "mask")
 	cli.Config.IncludeConfig = boolField(in, "include_config")
+	cli.Config.SourceMode = stringField(in, "source_mode", "")
+	if cliinput.HasFlag(ctx, "source-mode") {
+		if err := remote.ValidateSourceMode(cli.Config.SourceMode); err != nil {
+			return nil, err
+		}
+	}
 	cli.Config.Changed = boolField(in, "changed")
 	cli.Config.Modified = boolField(in, "modified")
 	cli.Config.Staged = boolField(in, "staged")

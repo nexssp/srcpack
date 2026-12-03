@@ -30,6 +30,7 @@ Options:
   -t, --target PATH        Add a target path (repeatable; positional selectors also work)
   -f, --file PATH          Add one explicit file (repeatable)
   -c, --copy[=BOOL]        Copy rendered output to clipboard (default without a destination)
+      --source-mode MODE   GitHub source selection: auto, local, or remote
       --preview            Show a short preview when copying (off by default)
       --no-copy[=BOOL]     Disable clipboard output; with no destination, print the full package to stdout
   -p, --profile NAME       Select a built-in profile

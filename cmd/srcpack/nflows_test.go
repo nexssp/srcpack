@@ -121,7 +121,7 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 	}
 	for _, want := range []string{
 		"json", "quiet", "verbose",
-		"targets", "files", "ext", "only_sig", "include_config", "output", "plan", "max_tokens",
+		"targets", "source_mode", "files", "ext", "only_sig", "include_config", "output", "plan", "max_tokens",
 	} {
 		ktest.RequireCondition(t, slices.Contains(names, want), "PackInput lacks %q; got %v", want, names)
 	}
@@ -197,6 +197,18 @@ func TestRunEntrypoint_PackCommandRoutesToPipeline(t *testing.T) {
 	ktest.RequireNoError(t, err)
 	ktest.RequireStringContains(t, string(content), "func Hello() string")
 	ktest.RequireStringNotContains(t, string(content), `return "hi"`)
+}
+
+func TestRunEntrypointValidatesSourceModeCLIFlag(t *testing.T) {
+	root := t.TempDir()
+	ktest.RequireNoError(t, os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n"), 0o600))
+	t.Chdir(root)
+
+	handled, err := runEntrypoint(context.Background(), []string{
+		"pack", "--target", ".", "--source-mode", "nearby", "--no-copy", "--quiet",
+	})
+	ktest.RequireCondition(t, handled, "source-mode validation must run through the NFlow CLI")
+	ktest.RequireErrorContains(t, err, "source_mode must be auto, local, or remote")
 }
 
 func TestRunEntrypointPackMaxTokensStopsBeforeWritingOutput(t *testing.T) {

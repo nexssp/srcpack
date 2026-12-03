@@ -19,6 +19,7 @@ func TestLoad_DefaultsOnly(t *testing.T) {
 	cfg, err := config.LoadOptional(t.TempDir())
 	ktest.RequireNoError(t, err)
 
+	ktest.RequireEqual(t, cfg.SourceMode, "auto")
 	if cfg.Editor != "markdown" {
 		t.Errorf("default editor = %q, want markdown", cfg.Editor)
 	}
@@ -38,6 +39,7 @@ func TestLoad_UserOverlay(t *testing.T) {
 	root := t.TempDir()
 	writeYAML(t, root, config.ConfigFileName, `
 editor: zed
+source_mode: remote
 prompts:
   custom: "custom prompt text"
 `)
@@ -46,10 +48,21 @@ prompts:
 	ktest.RequireNoError(t, err)
 
 	ktest.RequireEqual(t, cfg.Editor, "zed")
+	ktest.RequireEqual(t, cfg.SourceMode, "remote")
 	ktest.RequireEqual(t, cfg.Prompts["custom"], "custom prompt text")
 	if cfg.Prompts["default"] == "" {
 		t.Error("embedded default prompt was replaced instead of merged")
 	}
+}
+
+func TestLoad_RejectsInvalidSourceMode(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeYAML(t, root, config.ConfigFileName, "source_mode: nearby\n")
+
+	_, err := config.Load(root, "")
+	ktest.RequireErrorKind(t, err, xerr.KindValidation)
 }
 
 func TestLoad_UserOverridesBuiltinProfileField(t *testing.T) {

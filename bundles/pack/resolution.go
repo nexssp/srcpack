@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 
 	"github.com/nexssp/srcpack/bundles/config"
+	remote "github.com/nexssp/srcpack/bundles/github_source"
 )
 
 type resolutionPlan struct {
 	WorkspaceRoot string
+	SourceMode    string
 	Chain         []config.Profile
 	Facts         map[string]any
 	FilesWereNil  bool
@@ -34,6 +36,13 @@ func prepareResolution(cli cliOptions) (resolutionPlan, error) {
 	if err != nil {
 		return plan, err
 	}
+	sourceMode := cli.Config.SourceMode
+	if sourceMode == "" {
+		sourceMode = cfg.SourceMode
+	}
+	if modeErr := remote.ValidateSourceMode(sourceMode); modeErr != nil {
+		return plan, modeErr
+	}
 	paths, files, err := expandTargets(cli.Config.Targets, cfg)
 	if err != nil {
 		return plan, err
@@ -42,7 +51,8 @@ func prepareResolution(cli cliOptions) (resolutionPlan, error) {
 	if err != nil {
 		return plan, err
 	}
-	plan = resolutionPlan{WorkspaceRoot: root, Chain: chain, Facts: facts, FilesWereNil: files == nil && cli.Config.Files == nil}
+	facts["source_mode"] = sourceMode
+	plan = resolutionPlan{WorkspaceRoot: root, SourceMode: sourceMode, Chain: chain, Facts: facts, FilesWereNil: files == nil && cli.Config.Files == nil}
 	return plan, nil
 }
 
