@@ -256,3 +256,14 @@ func TestGitRunnerFileProtocolOverrideFollowsAllowFile(t *testing.T) {
 		})
 	}
 }
+
+func TestInitializeGitConfiguresPartialCloneExtensionForLegacyFilteredFetch(t *testing.T) {
+	_, runner, err := initializeGit(context.Background(), t.TempDir(), "https://example.invalid/repo.git", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := runner.run(context.Background(), "config", "--get", "extensions.partialClone")
+	if err != nil || strings.TrimSpace(got) != "origin" {
+		t.Fatalf("extensions.partialClone = %q, error %v; want origin", strings.TrimSpace(got), err)
+	}
+}

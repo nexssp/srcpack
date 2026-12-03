@@ -12,7 +12,10 @@ type gitMetadata struct {
 	Branch string
 }
 
-const gitMetadataFormat = "%H%x00%D%x00%(describe:tags,abbrev=0)"
+const (
+	gitMetadataTagFormat = "%(describe:tags,abbrev=0)"
+	gitMetadataFormat    = "%H%x00%D%x00" + gitMetadataTagFormat
+)
 
 type (
 	gitMetadataCommand  func(context.Context, string, ...string) ([]byte, error)
@@ -39,10 +42,19 @@ func resolveGitMetadataWith(ctx context.Context, root string, run gitMetadataCom
 	if len(fields) != 3 {
 		return gitMetadata{}
 	}
+	tag := strings.TrimSpace(fields[2])
+	if tag == gitMetadataTagFormat {
+		legacyTag, tagErr := run(ctx, root, "describe", "--tags", "--abbrev=0", "HEAD")
+		if tagErr != nil {
+			tag = ""
+		} else {
+			tag = strings.TrimSpace(string(legacyTag))
+		}
+	}
 
 	return gitMetadata{
 		Commit: strings.TrimSpace(fields[0]),
-		Tag:    strings.TrimSpace(fields[2]),
+		Tag:    tag,
 		Branch: branchFromDecoration(fields[1]),
 	}
 }

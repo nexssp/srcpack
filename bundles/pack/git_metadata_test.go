@@ -75,6 +75,39 @@ func TestResolveGitMetadataUsesOneGitCommand(t *testing.T) {
 	}
 }
 
+func TestResolveGitMetadataFallsBackForUnsupportedDescribeFormat(t *testing.T) {
+	const root = "/workspace"
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	var calls [][]string
+	run := func(_ context.Context, gotRoot string, args ...string) ([]byte, error) {
+		if gotRoot != root {
+			t.Fatalf("Git root = %q, want %q", gotRoot, root)
+		}
+		calls = append(calls, append([]string(nil), args...))
+		switch strings.Join(args, " ") {
+		case "log -1 --format=" + gitMetadataFormat:
+			return []byte(commit + "\x00HEAD -> review-branch\x00" + gitMetadataTagFormat + "\n"), nil
+		case "describe --tags --abbrev=0 HEAD":
+			return []byte("v2.3.4\n"), nil
+		default:
+			t.Fatalf("unexpected Git command: %q", args)
+			return nil, nil
+		}
+	}
+
+	got := resolveGitMetadataWith(context.Background(), root, run)
+	if want := (gitMetadata{Commit: commit, Tag: "v2.3.4", Branch: "review-branch"}); got != want {
+		t.Fatalf("metadata = %#v, want %#v", got, want)
+	}
+	wantCalls := [][]string{
+		{"log", "-1", "--format=" + gitMetadataFormat},
+		{"describe", "--tags", "--abbrev=0", "HEAD"},
+	}
+	if !reflect.DeepEqual(calls, wantCalls) {
+		t.Fatalf("Git calls = %#v, want %#v", calls, wantCalls)
+	}
+}
+
 func TestGitMetadataSkippedInPlanMode(t *testing.T) {
 	calls := 0
 	resolve := func(context.Context, string) gitMetadata {

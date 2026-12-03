@@ -282,6 +282,11 @@ func initializeGit(ctx context.Context, workDir, remoteURL string, allowFile boo
 	if _, runErr := runner.run(ctx, "remote", "add", "origin", remoteURL); runErr != nil {
 		return "", gitRunner{}, fmt.Errorf("configure remote: %w", runErr)
 	}
+	// Git 2.20 requires the repository-level partialClone extension before a
+	// filtered fetch, even when the remote-specific promisor settings are set.
+	if _, runErr := runner.run(ctx, "config", "extensions.partialClone", "origin"); runErr != nil {
+		return "", gitRunner{}, fmt.Errorf("configure partial-clone extension: %w", runErr)
+	}
 	if _, runErr := runner.run(ctx, "config", "remote.origin.promisor", "true"); runErr != nil {
 		return "", gitRunner{}, fmt.Errorf("configure partial-clone promisor: %w", runErr)
 	}
