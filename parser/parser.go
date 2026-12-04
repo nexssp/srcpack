@@ -15,9 +15,20 @@ type Options = extract.Options
 // processed content when signatures are unavailable.
 type Result = extract.Result
 
-// Parse delegates language-specific source extraction to nexssp/lang.
+// Parse delegates extraction to nexssp/lang and augments exported-only JavaScript signatures with CommonJS exports.
 func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
-	return extract.Parse(path, src, lang, opts)
+	result, err := extract.Parse(path, src, lang, opts)
+	// In all-symbol mode, exported aliases can duplicate their callable declarations.
+	if err != nil || !isJavaScriptLike(lang) || !opts.RemoveBodyFunc || !opts.ExportedOnly {
+		return result, err
+	}
+	snippets, funcCount := parseCommonJSSignatures(path, src)
+	result.Snippets = append(result.Snippets, snippets...)
+	if len(snippets) > 0 {
+		result.Content = ""
+	}
+	result.FuncCount += funcCount
+	return result, nil
 }
 
 // CleanSource applies source cleanup using the shared language implementation.

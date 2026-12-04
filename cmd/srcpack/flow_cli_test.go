@@ -229,7 +229,7 @@ func TestFlowCLIPackWarnsWhenOnlyBinaryFilesAreSelected(t *testing.T) {
 
 func TestFlowCLIPackWarnsWhenJavaScriptSignaturesAreUnsupported(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "index.js"), []byte("var createApplication = function() { return {}; };\nmodule.exports = createApplication;\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "index.js"), []byte("function createApplication() { return {}; }\nmodule.exports = createApplication();\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
@@ -247,6 +247,27 @@ func TestFlowCLIPackWarnsWhenJavaScriptSignaturesAreUnsupported(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "1 JavaScript file(s)") {
 		t.Fatalf("JavaScript signature warning did not report the matched file count: %s", stderr)
+	}
+}
+
+func TestFlowCLIPackEmitsCommonJSSignatureWithoutWarning(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "index.js"), []byte("var createApplication = function() { return {}; };\nmodule.exports = createApplication;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+
+	stdout, stderr, err := captureFlowCLIStreams(t, func() error {
+		return execute(context.Background(), []string{"pack", "--file", "index.js", "--profile", "arch", "--stdout", "--quiet"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, "function createApplication() {}") {
+		t.Fatalf("CommonJS export signature missing from pack output: %s", stdout)
+	}
+	if strings.Contains(stderr, "Warning:") {
+		t.Fatalf("supported CommonJS export unexpectedly produced a warning: %s", stderr)
 	}
 }
 

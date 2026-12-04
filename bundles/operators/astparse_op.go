@@ -11,6 +11,8 @@ import (
 	"github.com/nexssp/kernel/action"
 
 	"github.com/nexssp/lang/extract"
+
+	srcpackparser "github.com/nexssp/srcpack/parser"
 )
 
 type ASTConfig struct {
@@ -109,7 +111,7 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 					file.LineSpans = sourceLineSpans(file.Content, file.Content, file.SourceStartLine, true)
 					if passThrough && len(file.Content) > 0 && file.FuncCount == 0 && (cfg.NeedFuncCount || fileOptions.NeedFuncCount) {
 						// Parse only for metadata; retain the original bytes on this fast path.
-						if result, parseErr := extract.Parse(file.Path, file.Content, file.Lang, extract.Options{}); parseErr == nil {
+						if result, parseErr := srcpackparser.Parse(file.Path, file.Content, file.Lang, extract.Options{}); parseErr == nil {
 							file.FuncCount = result.FuncCount
 						}
 					}
@@ -130,7 +132,7 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 					TrimBlankLines: fileOptions.TrimBlankLines,
 				}
 
-				res, parseErr := extract.Parse(file.Path, file.Content, file.Lang, opts)
+				res, parseErr := srcpackparser.Parse(file.Path, file.Content, file.Lang, opts)
 				if parseErr != nil {
 					// Parser failed: unsupported language, malformed source.
 					// Fall back to raw content instead of silently dropping

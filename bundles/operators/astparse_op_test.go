@@ -108,6 +108,46 @@ function internalOnly() {}
 	}
 }
 
+func TestASTParse_JavaScriptCommonJSExportsAreExtracted(t *testing.T) {
+	const source = `function makeClient(options) { return options }
+module.exports = {
+  create: function (config) { return config },
+  fetch: async (id) => { return id },
+  start: (input) => input,
+  load(path) { return path },
+  makeClient,
+  hidden: 42,
+}
+`
+	file := operators.ParsedFile{
+		FileMeta: mustMeta("index.js", "javascript"),
+		Content:  []byte(source),
+		ParseOptions: operators.ParseOptions{
+			OnlySig:      true,
+			ExportedOnly: true,
+		},
+		ParseOptionsSet: true,
+	}
+
+	combined := combinedContent(runASTParse(t, file))
+	for _, want := range []string{
+		"function create(config) {}",
+		"async function fetch(id) {}",
+		"function start(input) {}",
+		"function load(path) {}",
+		"function makeClient(options) {}",
+	} {
+		if !strings.Contains(combined, want) {
+			t.Errorf("JavaScript architecture output missing %q:\n%s", want, combined)
+		}
+	}
+	for _, unwanted := range []string{"return config", "return id", "return input", "hidden: 42"} {
+		if strings.Contains(combined, unwanted) {
+			t.Errorf("JavaScript architecture output leaked implementation or non-callable data %q:\n%s", unwanted, combined)
+		}
+	}
+}
+
 func TestASTParse_ImplKeepsUnexported(t *testing.T) {
 	file := operators.ParsedFile{
 		FileMeta: mustMeta("sample.go", "go"),
