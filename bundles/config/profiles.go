@@ -20,7 +20,7 @@ var BuiltinProfiles = []ProfileMeta{
 	{
 		Name:        "arch",
 		Aliases:     []string{"architecture", "architecture-map", "no-comments", "nocomments", "skeleton", "api-map", "arch-clean"},
-		Description: "Architecture map: signatures only (NO bodies, NO comments)",
+		Description: "Architecture map: signatures only (NO bodies, NO comments); .nflow files use structural summaries",
 		Options: ConfigOptions{
 			ExportedOnly:   new(true),
 			RemoveBodyFunc: new(true),
@@ -33,7 +33,7 @@ var BuiltinProfiles = []ProfileMeta{
 	{
 		Name:        "api",
 		Aliases:     []string{"with-comments", "withcomments", "docs", "contracts", "arch-docs"},
-		Description: "Public API declarations: signatures + doc comments (NO bodies, WITH comments)",
+		Description: "Public API declarations: signatures + doc comments (NO bodies, WITH comments); .nflow summaries retain leading docs",
 		Options: ConfigOptions{
 			ExportedOnly:   new(true),
 			RemoveBodyFunc: new(true),
@@ -59,7 +59,7 @@ var BuiltinProfiles = []ProfileMeta{
 	{
 		Name:        "source",
 		Aliases:     []string{"full", "src", "sources"},
-		Description: "Full code context for AI (bodies & comments, no tests/deps)",
+		Description: "Full code context for AI (bodies & comments, no tests/deps); .nflow source stays verbatim",
 		Options: ConfigOptions{
 			ExportedOnly:   new(false),
 			RemoveBodyFunc: new(false),

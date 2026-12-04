@@ -2,7 +2,9 @@ package operators
 
 import (
 	"bytes"
+	"context"
 	"iter"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -55,6 +57,28 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 				}
 				if file.Lines < 1 {
 					file.Lines = bytes.Count(file.Content, []byte{'\n'}) + 1
+				}
+
+				if file.Lang == "nflow" && strings.EqualFold(filepath.Ext(file.Path), ".nflow") && (file.Profile == "arch" || file.Profile == "api") {
+					sourceContent := file.Content
+					summaryContent, summaryErr := nflowSummary(context.Background(), sourceContent, file.Path, file.Profile)
+					if summaryErr != nil {
+						yield(ParsedFile{}, summaryErr)
+						return
+					}
+					if fileOptions.Mask {
+						summaryContent = maskSourceBytes(summaryContent)
+					}
+					file.LineSpans = sourceLineSpans(sourceContent, summaryContent, file.SourceStartLine, false)
+					file.Content = summaryContent
+					file.Snippets = nil
+					file.FuncCount = 0
+					file.ParseOptions = fileOptions
+					file.ParseOptionsSet = true
+					if !yield(file, nil) {
+						return
+					}
+					continue
 				}
 
 				if fileOptions.IncludeConfig && isConfigContextFile(sourceContextPath(file)) {

@@ -101,13 +101,15 @@ Profiles control how much source goes into the package. These descriptions match
 
 | Profile | What it includes | Good for |
 |---|---|---|
-| `arch` | Exported declarations and signatures; no bodies or comments. | Mapping a project’s public structure. |
-| `api` | Exported declarations and signatures with comments; no bodies. | Reviewing public interfaces and API docs. |
+| `arch` | Exported declarations and signatures; no bodies or comments. `.nflow` files use structural summaries. | Mapping a project’s public structure. |
+| `api` | Exported declarations and signatures with comments; no bodies. `.nflow` summaries retain leading documentation comments. | Reviewing public interfaces and API docs. |
 | `impl` | Implementation bodies, with comments stripped by default. | Inspecting a focused implementation. |
-| `source` | Selected source with bodies and comments; tests are omitted. | Reading implementation details. |
+| `source` | Selected source with bodies and comments; tests are omitted. `.nflow` files remain verbatim. | Reading implementation details. |
 | `with-tests` | Source and tests, including comments. | Understanding behavior alongside implementation. |
 | `compact` | Full source with bodies; comments stripped and whitespace compressed (maximum 100 lines per file). | Keeping implementation context concise. |
 | `dense` | Exported signatures in compressed, signature-oriented output; no bodies or comments. | Very compact structural context. |
+
+For `.nflow` files, `arch` and `api` use Flow-backed structural summaries of declarations, pipeline signatures and action names, plus includes and macros. The `api` summary also preserves leading documentation comments. The `source` profile continues to include the full `.nflow` text verbatim.
 
 Signature extraction is supported for these languages and file extensions:
 
