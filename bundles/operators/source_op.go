@@ -117,6 +117,9 @@ func SourceOperator() action.AnyStreamAction {
 					absPath = filepath.Clean(absPath)
 				}
 				profile := targetOption(cfg.TargetProfiles, absPath, absSelectorPath)
+				if profile == "" && target == "." {
+					profile = cfg.TargetProfiles["."]
+				}
 				prompt := targetOption(cfg.TargetPrompts, absPath, absSelectorPath)
 				remoteRoot := cfg.TargetRoots[absPath]
 				targetYield := yield

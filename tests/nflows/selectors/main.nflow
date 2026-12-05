@@ -37,6 +37,8 @@ parallel {
   -> selectors.pipeline.pack_selector_plan,
   explicit_metadata_profile: { profile: "impl", selectors: ["src#arch"] }
   -> selectors.pipeline.pack_selector_plan,
+  global_default_profile: { profile: "source", selectors: ["src"] }
+  -> selectors.pipeline.pack_selector_plan,
   flag_policy: { _command: selectors.route.tree, comments: false, examples: false, tests: true, no_tests: true, dense: false, depth: 3, tree_depth: 7, tree_only: false }
   -> selectors.pipeline.pack_selector_plan,
   omitted_flags:   {}
@@ -75,6 +77,7 @@ parallel {
   },
   metadata: {profiles: .metadata.target_profiles, excludes: .metadata.target_excludes, prompts: .metadata.target_prompts},
   explicit_metadata_profile: .explicit_metadata_profile.target_profiles,
+  global_default_profile: .global_default_profile.target_profiles,
   flag_policy: {normalized: .flag_policy.normalized, overrides: .flag_policy.overrides},
   omitted_flags: .omitted_flags.overrides,
   explicit_output: .explicit_output.normalized,
@@ -90,7 +93,8 @@ parallel {
 @test: result.bare_profile_alias.profile == "source" && result.bare_profile_alias.selectors == ["src"]
 @test: result.grammar.raw == "src,tests~vendor,generated#sources@explain, please@twice" && result.grammar.targets == ["src", "tests"] && result.grammar.excludes == ["vendor", "generated"] && result.grammar.profile == "source" && result.grammar.prompt == "explain, please@twice"
 @test: result.metadata.profiles[keys(result.metadata.excludes)[0]] == "arch" && result.metadata.excludes[keys(result.metadata.excludes)[0]] == "one,two" && result.metadata.prompts[keys(result.metadata.excludes)[0]] == "file prompt"
-@test: result.metadata.profiles["github:nexssp/flow"] == "source" && len(result.explicit_metadata_profile) == 0
+@test: result.metadata.profiles["github:nexssp/flow"] == "source" && len(result.explicit_metadata_profile) == 1 && result.explicit_metadata_profile[keys(result.explicit_metadata_profile)[0]] == "arch"
+@test: len(result.global_default_profile) == 1 && result.global_default_profile[keys(result.global_default_profile)[0]] == "source"
 @test: result.flag_policy.normalized.output == "_srcpack/" + selectors.route.tree + ".md" && result.flag_policy.normalized.comments == false && result.flag_policy.overrides.strip_comments == true && result.flag_policy.overrides.no_tests == false && result.flag_policy.overrides.no_examples == true && result.flag_policy.overrides.tree_only == false && result.flag_policy.overrides.tree_depth == 7
 @test: result.omitted_flags.strip_comments == nil && result.omitted_flags.no_tests == nil && result.omitted_flags.tree_depth == nil
 @test: result.explicit_output.output == "out.md" && result.explicit_output.explicit_pack == true

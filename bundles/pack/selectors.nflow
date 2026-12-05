@@ -102,7 +102,14 @@
   }
   -> {
     ...,
-    target_profiles: (.input.profile ?? "") != "" ? {} : fromPairs(map(filter(.bindings, #.profile != ""), [#.key, #.profile])),
+    target_profiles: let aliases = fromPairs(.profile_aliases);
+      let raw_profile = lower(trim(.input.profile ?? ""));
+      let default_profile = aliases[raw_profile] ?? raw_profile;
+      fromPairs(concat(
+        map(filter(.bindings, #.profile != "" || default_profile != ""),
+          [#.key, #.profile != "" ? #.profile : default_profile]),
+        len(.bindings) == 0 && default_profile != "" ? [[".", default_profile]] : []
+      )),
     target_prompts: fromPairs(map(filter(.bindings, #.has_prompt), [#.key, #.prompt])),
     target_excludes: fromPairs(map(toPairs(groupBy(filter(.bindings, len(#.excludes) > 0), #.key)),
       [#[0], join(flatten(map(#[1], #.excludes)), ",")]))

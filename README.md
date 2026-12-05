@@ -38,6 +38,7 @@ Add the downloaded `SKILL.md` according to your AI agent's instructions. The ski
 ### Install with Go (fallback)
 
 If you prefer to install from source, or a release does not offer a prebuilt installer for your platform, use Go 1.27.4 or newer, as required by this release's `go.mod`:
+srcpack's tree-sitter parser dependencies require CGO, so a working C compiler/toolchain recognized by Go (for example, GCC or Clang) must also be available. Building with `CGO_ENABLED=0` is not supported.
 
 ```sh
 go install github.com/nexssp/srcpack/cmd/srcpack@latest

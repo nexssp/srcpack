@@ -209,6 +209,74 @@ func TestFlowCLIPackProfileTestFileDefaults(t *testing.T) {
 	}
 }
 
+func TestFlowCLIGlobalSourceProfileFiltersDirectoryAndKeepsOverrides(t *testing.T) {
+	root := t.TempDir()
+	for name, contents := range map[string]string{
+		"main.go":      "package sample\nconst sourceMarker = \"fixture-source-marker\"\n",
+		"main_test.go": "package sample\nconst testMarker = \"fixture-test-marker\"\n",
+		"README.md":    "fixture-readme-marker\n",
+		"tool.py":      "tool_marker = \"fixture-tool-marker\"\n",
+		"package.json": `{"name":"fixture-config-marker"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+
+	run := func(args ...string) string {
+		t.Helper()
+		stdout, _, err := captureFlowCLIStreams(t, func() error {
+			return execute(context.Background(), append([]string{"pack"}, args...))
+		})
+		if err != nil {
+			t.Fatalf("srcpack pack %v failed: %v", args, err)
+		}
+		return stdout
+	}
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantTests bool
+	}{
+		{name: "global source", args: []string{"--profile", "source", "--output", "-", "--quiet"}},
+		{name: "global source with explicit target", args: []string{"--profile", "source", "--target", ".", "--output", "-", "--quiet"}},
+		{name: "selector source", args: []string{".#source", "--output", "-", "--quiet"}},
+		{name: "global with-tests", args: []string{"--profile", "with-tests", "--output", "-", "--quiet"}, wantTests: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := run(tc.args...)
+			for _, marker := range []string{"fixture-source-marker", "fixture-tool-marker"} {
+				if !strings.Contains(output, marker) {
+					t.Errorf("profile output omitted %q", marker)
+				}
+			}
+			for _, marker := range []string{"fixture-readme-marker", "fixture-config-marker"} {
+				if strings.Contains(output, marker) {
+					t.Errorf("profile output unexpectedly included %q", marker)
+				}
+			}
+			gotTests := strings.Contains(output, "fixture-test-marker")
+			if gotTests != tc.wantTests {
+				t.Errorf("profile includes tests = %t, want %t", gotTests, tc.wantTests)
+			}
+		})
+	}
+
+	explicitFile := run("README.md#source", "--output", "-", "--quiet")
+	if !strings.Contains(explicitFile, "fixture-readme-marker") {
+		t.Fatal("explicit Markdown file selector was filtered out")
+	}
+	extensionOverride := run("--profile", "source", "--ext", "md", "--output", "-", "--quiet")
+	if !strings.Contains(extensionOverride, "fixture-readme-marker") {
+		t.Fatal("--ext md did not include Markdown in a global source-profile scan")
+	}
+	if strings.Contains(extensionOverride, "fixture-source-marker") {
+		t.Fatal("--ext md unexpectedly included a Go source file")
+	}
+}
+
 func TestFlowCLIPackWarnsWhenOnlyBinaryFilesAreSelected(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "asset.bin"), []byte{0x00, 0x01, 0xff}, 0o600); err != nil {
