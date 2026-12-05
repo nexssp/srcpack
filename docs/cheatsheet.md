@@ -84,6 +84,8 @@ srcpack update arch
 srcpack update --check
 ```
 
+`srcpack tree` writes `_srcpack/tree.md` by default; use `-o PATH` or `--stdout` to choose another destination.
+
 ## Views
 
 ```sh
@@ -206,7 +208,8 @@ srcpack clean --dry-run          # preview cleanup
 
 # Control
     --check
-    --cost, --roi
+    --cost, --roi       selected-source savings only; excludes framing and added diffs
+    --plan, --explain   resolved settings only; no file list or final-size estimate
     --no-header
     --no-prompt
     --no-start

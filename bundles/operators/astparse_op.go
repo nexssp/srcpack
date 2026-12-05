@@ -133,7 +133,8 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 				}
 
 				res, parseErr := srcpackparser.Parse(file.Path, file.Content, file.Lang, opts)
-				if parseErr != nil {
+				goSignatureParseFailed := parseErr != nil && fileOptions.OnlySig && file.Lang == "go"
+				if parseErr != nil && !goSignatureParseFailed {
 					// Parser failed: unsupported language, malformed source.
 					// Fall back to raw content instead of silently dropping
 					// the file from the pack.
@@ -152,6 +153,9 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 
 				if fileOptions.OnlySig {
 					switch {
+					case goSignatureParseFailed:
+						// Malformed Go cannot be safely reduced to signatures.
+						finalContent = nil
 					case len(res.Snippets) > 0:
 						if fileOptions.Dense {
 							finalContent = []byte(DensifySnippets(file.Lang, res.Snippets))

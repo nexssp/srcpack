@@ -3,7 +3,7 @@ srcpack — package source code as project context
 Usage:
   srcpack                                        Show dashboard and examples
   srcpack [pack] [selector ...] [options]        Package codebase
-  srcpack tree [selector ...] [options]          Tree-only output
+  srcpack tree [selector ...] [options]          Tree-only output (default: _srcpack/tree.md)
   srcpack find NAME [--root PATH] [--kind KIND] [--json] [--stdout]
                                                 Find declarations or matching text (stdout is the default)
   srcpack cookbook [--md] [--color MODE]         Show cookbook; --md prints pure Markdown
@@ -77,12 +77,12 @@ Options:
       --check              Preview changes without writing files
       --fail-on-change     With pack --check, exit 3 on new/modified output
                            Use --no-start to exclude volatile date/Git metadata
-      --plan, --explain    Show resolved targets/options; do not scan or write
+      --plan, --explain    Resolve settings only; no candidate-file list or size estimate
       --no-header          Suppress the document header
       --no-prompt          Suppress the prompt block
       --no-start           Suppress the start banner
       --no-end             Suppress the end footer
-      --cost, --roi        Report saved tokens and caller-supplied pricing estimates
+      --cost, --roi        Estimate source-only savings; excludes rendered framing and added diffs
       --config PATH        Use a specific config file
   -C, --cwd DIR            Change working directory before resolving paths
   -q, --quiet              Suppress terminal statistics

@@ -134,7 +134,7 @@
     "Per-target profiles:\n" + (len(toPairs(.report.target_profiles)) == 0 ? "  (none)\n" : join(map(sortBy(toPairs(.report.target_profiles), #[0], "asc"), "  - " + string(#[0]) + ": " + string(#[1]) + "\n"), "")) +
     "Per-target excludes:\n" + (len(toPairs(.report.target_excludes)) == 0 ? "  (none)\n" : join(map(sortBy(toPairs(.report.target_excludes), #[0], "asc"), "  - " + string(#[0]) + ": " + string(#[1]) + "\n"), "")) +
     "Phases:\n" + join(map(.report.phases, "  - " + #.name + ": " + #.status + " — " + #.detail + "\n"), "") +
-    "No candidate-file list is produced by plan mode.\n",
+    "No candidate-file list or final package-size estimate is produced; plan mode does not enumerate files.\n",
     stream: plan_output_stream.stdout
   }
 @end

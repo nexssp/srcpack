@@ -18,8 +18,15 @@ type Result = extract.Result
 // Parse delegates extraction to nexssp/lang and augments exported-only JavaScript signatures with CommonJS exports.
 func Parse(path string, src []byte, lang string, opts Options) (Result, error) {
 	result, err := extract.Parse(path, src, lang, opts)
+	if err != nil || !opts.RemoveBodyFunc {
+		return result, err
+	}
+	if isGoLanguage(lang) {
+		result.Snippets = stripGoFunctionLiteralBodies(result.Snippets)
+		return result, nil
+	}
 	// In all-symbol mode, exported aliases can duplicate their callable declarations.
-	if err != nil || !isJavaScriptLike(lang) || !opts.RemoveBodyFunc || !opts.ExportedOnly {
+	if !isJavaScriptLike(lang) || !opts.ExportedOnly {
 		return result, err
 	}
 	snippets, funcCount := parseCommonJSSignatures(path, src)

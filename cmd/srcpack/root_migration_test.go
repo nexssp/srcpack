@@ -56,6 +56,64 @@ func TestRootMigrationTree(t *testing.T) {
 	}
 }
 
+func TestRootMigrationAPIProfileOmitsGoActionClosureBody(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	root := materializeWorkspace(t, map[string]string{"action.go": `package sample
+
+// PublicAction documents the public action.
+var PublicAction = action.NewStream("sample", func(ctx context.Context) error {
+	return errors.New("API_CLOSURE_BODY_MARKER")
+})
+`})
+	t.Chdir(root)
+	if err := execute(context.Background(), []string{"action.go#api", "--output", "api.md", "--quiet"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("api.md")
+	ktest.RequireNoError(t, err)
+	got := string(data)
+	for _, want := range []string{"PublicAction documents the public action.", "var PublicAction", "action.NewStream"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("API output omitted %q: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "API_CLOSURE_BODY_MARKER") || strings.Contains(got, "return errors.New") {
+		t.Fatalf("API output leaked an action closure body: %s", got)
+	}
+}
+
+func TestRootMigrationMalformedGoAPIProfileFailsClosedEvenWhenTruncated(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	root := materializeWorkspace(t, map[string]string{"broken.go": `package sample
+
+func PublicAction() {
+	panic("MALFORMED_GO_API_BODY_MARKER")
+`})
+	t.Chdir(root)
+	if err := execute(context.Background(), []string{"broken.go#api", "--max-lines", "1", "--output", "api.md", "--quiet"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("api.md")
+	ktest.RequireNoError(t, err)
+	if strings.Contains(string(data), "MALFORMED_GO_API_BODY_MARKER") || strings.Contains(string(data), "panic(") {
+		t.Fatalf("API output leaked malformed Go implementation through fallback: %s", data)
+	}
+}
+
+func TestRootMigrationTreeDefaultReportPath(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	root := materializeWorkspace(t, map[string]string{"main.go": "package main\n\nfunc Public() string { return \"implementation marker\" }\n"})
+	t.Chdir(root)
+	if err := execute(context.Background(), []string{"tree", "--tree-files", "--quiet"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join("_srcpack", "tree.md"))
+	ktest.RequireNoError(t, err)
+	if !strings.Contains(string(data), "main.go") {
+		t.Fatalf("default tree report missing source path: %s", data)
+	}
+}
+
 func TestRootMigrationCwd(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	parent := t.TempDir()

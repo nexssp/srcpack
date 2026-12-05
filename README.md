@@ -135,6 +135,10 @@ Use `--include-config` when a code map needs build, tooling, or CI context. It a
 
 Each pack selection defaults to a maximum of 4,096 included source files and about 1.1 million estimated source tokens. Use `--max-files N` to raise the file-count limit, or `--max-tokens N` to raise the separate token limit. These guardrails limit selected input but are not a hard process-memory ceiling, so keep very large selections narrow.
 
+`--cost` estimates token savings from selected-source packing (about `(raw bytes - packed bytes) / 3.5`) and applies any caller-supplied rates to that estimate. It is not a final rendered-output cost: document framing and any diff added with `--diff-only` are excluded. `srcpack tree` intentionally writes `_srcpack/tree.md` by default; use `-o PATH` to choose another file or `--stdout` to send the tree to standard output.
+
+`--plan` resolves selectors and options without enumerating candidate files or estimating final package size. It is deliberately shallow so a preview does not require a second scan of the workspace; use it to check resolved settings and destination, not as a file-list or size preview.
+
 ## 20 useful commands before you configure anything
 
 Run these from a local srcpack checkout. Replace local folders with the ones in your workspace. Commands 1–20 work without `nexss.srcpack.yml`.
@@ -151,7 +155,7 @@ Run these from a local srcpack checkout. Replace local folders with the ones in 
 | 8 | `srcpack "bundles/pack#arch" "nflows#source"` | Mix detail levels in one result. |
 | 9 | `srcpack "bundles/pack~*_test.go#impl"` | Exclude matching test files. |
 | 10 | `srcpack "bundles/pack#impl" --prompt "Review input validation and errors."` | Add a one-off prompt to the rendered context. |
-| 11 | `srcpack tree "bundles/pack"` | Inspect the selected directory tree. |
+| 11 | `srcpack tree "bundles/pack"` | Inspect the selected directory tree; the report defaults to `_srcpack/tree.md`. |
 | 12 | `srcpack tree "bundles/pack" --tree-files` | Show file names in the tree. |
 | 13 | `srcpack ".#arch" --modified` | Include changed and untracked local files. |
 | 14 | `srcpack ".#arch" --staged` | Include staged local changes. |
@@ -159,7 +163,7 @@ Run these from a local srcpack checkout. Replace local folders with the ones in 
 | 16 | `srcpack ".#impl" --modified --diff-only` | Add the local diff to changed source. |
 | 17 | `srcpack "nflows#source" -o nflows-context.md` | Save the result to a file. |
 | 18 | `srcpack "bundles/pack#arch" --stdout` | Print the full rendered result to stdout. |
-| 19 | `srcpack pack "bundles/pack#arch" --plan` | Preview selectors and destination before scanning. |
+| 19 | `srcpack pack "bundles/pack#arch" --plan` | Preview resolved settings and destination without enumerating files or estimating size. |
 | 20 | `srcpack "./bundles/pack#impl" "../flow/compiler#api" "github:nexssp/flow//compiler?ref=v0.70.0#arch" "github:nexssp/kernel//action?ref=v0.37.0#api" -o combined-context.md` | Combine current, parent, and remote project code. |
 
 These cover common one-off tasks: understand a project, inspect an API, focus on one implementation, include tests, filter changed files, compare local and remote code, and choose where the context goes.

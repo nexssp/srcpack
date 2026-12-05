@@ -21,7 +21,7 @@
     ["Functions Found:", string(.stats.func_count)],
     ["Raw Size:", terminal.size(int(.stats.raw_bytes))],
     ["Packed Size:", terminal.printf("%s (saved %.1f%%)", terminal.size(int(.stats.packed_bytes)), .stats.saved_percent)],
-    ["Estimated Tokens:", "~" + string(.stats.estimated_tokens)],
+    ["Est. Source Tokens:", "~" + string(.stats.estimated_tokens)],
     ["Output:", terminal.clean(.output, 88)],
     ["Clipboard:", .clipboard ? "requested" : "not requested"]
   ], estimates: map(.pricing,

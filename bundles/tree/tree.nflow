@@ -22,7 +22,7 @@
   profile           string  `cli:"profile,p" config:"true" usage:"select a built-in or configured profile"`
   prompt            string  `cli:"prompt" config:"true" usage:"prompt text or path to a prompt file"`
   editor            string  `cli:"editor,e,format" config:"true" usage:"output format (markdown, raw, zed, claude, fold)"`
-  output            string  `cli:"output,o" config:"true" usage:"write to a file instead of stdout (- for stdout)"`
+  output            string  `cli:"output,o" config:"true" usage:"tree report path (default: _srcpack/tree.md; - for stdout)"`
   stdout            bool  `cli:"stdout" usage:"print the full rendered result to stdout (alias: -o -; cannot combine with -o FILE)"`
   color             string  `cli:"color" config:"true" usage:"terminal colors (auto, always, never)"`
   copy              bool  `cli:"copy,c" config:"true" usage:"copy rendered output to clipboard (default without a destination)"`
@@ -33,7 +33,7 @@
   dir_prefix        bool  `cli:"dir-prefix,pfx" config:"true" usage:"prefix output filename with workspace name"`
   check             bool  `cli:"check,diff,dry-run" config:"true" usage:"preview output changes without writing"`
   fail_on_change    bool  `cli:"fail-on-change" usage:"with pack --check, exit 3 on new/modified output; use --no-start for stable CI metadata"`
-  plan              bool  `cli:"plan,explain" usage:"explain resolved targets and options without scanning or writing"`
+  plan              bool  `cli:"plan,explain" usage:"resolve settings without enumerating candidate files or estimating final size"`
   save_view         string  `cli:"save-view,as" config:"true" usage:"save selectors as a reusable view"`
   tests             bool  `cli:"tests" usage:"include test files"`
   no_tests          bool  `cli:"no-tests" usage:"exclude test files"`
@@ -66,7 +66,7 @@
   modified          bool  `cli:"modified,m" usage:"include modified and untracked files"`
   staged            bool  `cli:"staged" usage:"include staged files"`
   diff_only         bool  `cli:"diff-only" usage:"prepend the Git unified diff"`
-  cost              bool  `cli:"cost,roi" config:"true" usage:"report saved tokens and caller-supplied pricing estimates"`
+  cost              bool  `cli:"cost,roi" config:"true" usage:"estimate source-only token savings; excludes rendered framing and added diffs"`
   no_header         bool  `cli:"no-header" config:"true" usage:"suppress the document header"`
   no_prompt         bool  `cli:"no-prompt" config:"true" usage:"suppress the prompt block"`
   no_start          bool  `cli:"no-start" config:"true" usage:"suppress the document start section"`
@@ -76,7 +76,7 @@
 @include "../pack/pack_workflow.nflow"
 
 @pipeline tree
-  :cli="tree:Print the workspace source tree"
+  :cli="tree:Print the workspace source tree (default output: _srcpack/tree.md)"
   :request-schema=TreeInput
   cli.restore
   -> { ..., _command: tree_command.tree, tree_only: true }

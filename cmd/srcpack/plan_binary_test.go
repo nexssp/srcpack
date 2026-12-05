@@ -32,7 +32,7 @@ func TestPlanRealBinaryCLI(t *testing.T) {
 			"no-tests=true",
 			"scan: not_run",
 			"parse: not_run",
-			"No candidate-file list is produced by plan mode.",
+			"No candidate-file list or final package-size estimate is produced; plan mode does not enumerate files.",
 		} {
 			if !strings.Contains(string(stdout), want) {
 				t.Errorf("plan output missing %q:\n%s", want, stdout)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,7 +129,24 @@ func TestSrcpackNflowDeclaresIncludedCommandSchemas(t *testing.T) {
 	ktest.RequireEqual(t, names[:3], []string{"json", "quiet", "verbose"})
 
 	treeSchema := findSchema(t, schema.SchemasFromMap(imports["tree"].Source.Metadata()), "TreeInput")
-	ktest.RequireCondition(t, reflect.DeepEqual(schemaFieldsWithoutPositions(packSchema.Fields), schemaFieldsWithoutPositions(treeSchema.Fields)),
+	packFields := schemaFieldsWithoutPositions(packSchema.Fields)
+	treeFields := schemaFieldsWithoutPositions(treeSchema.Fields)
+	if len(packFields) != len(treeFields) {
+		t.Fatalf("TreeInput field count differs from PackInput: pack=%d tree=%d", len(packFields), len(treeFields))
+	}
+	for i := range packFields {
+		if packFields[i].JSONName != treeFields[i].JSONName {
+			t.Fatalf("TreeInput field %d differs from PackInput: pack=%q tree=%q", i, packFields[i].JSONName, treeFields[i].JSONName)
+		}
+		if packFields[i].JSONName != "output" {
+			continue
+		}
+		ktest.RequireEqual(t, treeFields[i].Tags["usage"], "tree report path (default: _srcpack/tree.md; - for stdout)")
+		tags := maps.Clone(treeFields[i].Tags)
+		tags["usage"] = packFields[i].Tags["usage"]
+		treeFields[i].Tags = tags
+	}
+	ktest.RequireCondition(t, reflect.DeepEqual(packFields, treeFields),
 		"TreeInput must preserve the PackInput CLI contract through schema embedding: pack=%#v tree=%#v", packSchema.Fields, treeSchema.Fields)
 }
 
