@@ -3,6 +3,7 @@ package nflows
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"iter"
 	"net/http"
 	"net/http/httptest"
@@ -65,11 +66,12 @@ func srcpackAcceptanceBundle() compiler.Bundle {
 // TestFlowAcceptance runs the checked-in .nflow acceptance fixtures through
 // Flow's test-only @test runner, with srcpack's real host bundles mounted.
 func TestFlowAcceptance(t *testing.T) {
-	fixtureRoot, err := filepath.Abs(".")
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	workspace := t.TempDir()
+	stageNFlowAcceptanceSources(t, repoRoot, workspace)
 	if err := os.WriteFile(filepath.Join(workspace, "nexss.srcpack.yml"), []byte("views:\n  saved: [src#arch]\n  existing: [elsewhere#source]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +90,68 @@ func TestFlowAcceptance(t *testing.T) {
 		srcpackAcceptanceBundle(),
 		tclinexssflow.RoutingOnlyBundle(),
 	}
-	if code := flowcli.RunWithBundlesForRequirements([]string{"test", fixtureRoot}, bundles, nil); code != 0 {
+	if code := flowcli.RunWithBundlesForRequirements([]string{"test", workspace}, bundles, nil); code != 0 {
 		t.Fatalf("Flow acceptance runner returned exit code %d", code)
+	}
+}
+
+func stageNFlowAcceptanceSources(t *testing.T, repoRoot, testRoot string) {
+	t.Helper()
+	sourceRoot, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		t.Fatalf("open NFlow source root: %v", err)
+	}
+	defer func() { _ = sourceRoot.Close() }()
+	targetRoot, err := os.OpenRoot(testRoot)
+	if err != nil {
+		t.Fatalf("open staged NFlow root: %v", err)
+	}
+	defer func() { _ = targetRoot.Close() }()
+	entries, err := fs.ReadDir(sourceRoot.FS(), "tests/nflows")
+	if err != nil {
+		t.Fatalf("read NFlow acceptance fixtures: %v", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join("tests", "nflows", entry.Name(), "main.nflow")
+		data, err := sourceRoot.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read NFlow acceptance fixture %s: %v", path, err)
+		}
+		targetDir := entry.Name()
+		if err := targetRoot.MkdirAll(targetDir, 0o700); err != nil {
+			t.Fatalf("create staged NFlow fixture directory: %v", err)
+		}
+		for _, dir := range []string{"bundles", "nflows"} {
+			err := fs.WalkDir(sourceRoot.FS(), dir, func(path string, sourceEntry fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				if sourceEntry.IsDir() || filepath.Ext(path) != ".nflow" {
+					return nil
+				}
+				target := filepath.Join(targetDir, "_sources", filepath.FromSlash(path))
+				if err := targetRoot.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+					return err
+				}
+				moduleData, err := sourceRoot.ReadFile(filepath.FromSlash(path))
+				if err != nil {
+					return err
+				}
+				return targetRoot.WriteFile(target, moduleData, 0o600)
+			})
+			if err != nil {
+				t.Fatalf("stage %s NFlow sources for %s: %v", dir, entry.Name(), err)
+			}
+		}
+		source := strings.ReplaceAll(string(data), "../../../bundles/", "_sources/bundles/")
+		source = strings.ReplaceAll(source, "../../../nflows/", "_sources/nflows/")
+		target := filepath.Join(targetDir, "main.nflow")
+		if err := targetRoot.WriteFile(target, []byte(source), 0o600); err != nil {
+			t.Fatalf("stage NFlow acceptance fixture %s: %v", path, err)
+		}
 	}
 }
 

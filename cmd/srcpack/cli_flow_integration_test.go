@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	bytesext "github.com/nexssp/flow/extensions/bytes"
 	"github.com/nexssp/flow/native"
 	"github.com/nexssp/flow/runner"
 	"github.com/nexssp/kernel/xtest/ktest"
@@ -44,7 +45,7 @@ func TestFlowCLIDemo(t *testing.T) {
 	cliBundle := tclinexssflow.Bundle(nil)
 	cliBundle.Libraries[0] = tclinexssflow.LibraryWithTransport(transport)
 
-	bundles := native.Bundles()
+	bundles := append(native.Bundles(), bytesext.Bundle(nil))
 	//nolint:staticcheck // Verify that existing hosts can still use the deprecated aggregate.
 	bundles = append(bundles, nexssflow.FullBundle(nil), cliBundle)
 	cfg, err := runner.BuildConfig(bundles)
@@ -83,7 +84,7 @@ func TestFlowCLIDemoHelpUsesDeclaredSchema(t *testing.T) {
 	)
 	cliBundle := tclinexssflow.Bundle(nil)
 	cliBundle.Libraries[0] = tclinexssflow.LibraryWithTransport(transport)
-	bundles := native.Bundles()
+	bundles := append(native.Bundles(), bytesext.Bundle(nil))
 	//nolint:staticcheck // Verify that existing hosts can still use the deprecated aggregate.
 	bundles = append(bundles, nexssflow.FullBundle(nil), cliBundle)
 	cfg, err := runner.BuildConfig(bundles)
@@ -281,7 +282,7 @@ func runFlowCLI(t *testing.T, workspace map[string]string, args ...string) strin
 	cliBundle := tclinexssflow.Bundle(nil)
 	cliBundle.Libraries[0] = tclinexssflow.LibraryWithTransport(transport)
 
-	bundles := native.Bundles()
+	bundles := append(native.Bundles(), bytesext.Bundle(nil))
 	//nolint:staticcheck // Verify that existing hosts can still use the deprecated aggregate.
 	bundles = append(bundles, nexssflow.FullBundle(nil), cliBundle)
 	cfg, err := runner.BuildConfig(bundles)

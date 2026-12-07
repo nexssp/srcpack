@@ -41,12 +41,12 @@ tasks:
   nflow:fmt:
     desc: Format standalone NFlow sources with upstream Flow
     cmds:
-      - find . -type f -name '*.nflow' -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' -not -path './examples/flow-fold/report.nflow' -print0 | xargs -0 {{.NFLOW}} fmt --write
+      - find . -type f -name '*.nflow' -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' -not -path './examples/flow-fold/report.nflow' -print0 | xargs -0 {{.NFLOW}} fmt --write --source-root .
 
   nflow:fmt-check:
     desc: Check standalone NFlow formatting with upstream Flow (read-only)
     cmds:
-      - find . -type f -name '*.nflow' -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' -not -path './examples/flow-fold/report.nflow' -print0 | xargs -0 {{.NFLOW}} fmt --check
+      - find . -type f -name '*.nflow' -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' -not -path './examples/flow-fold/report.nflow' -print0 | xargs -0 {{.NFLOW}} fmt --check --source-root .
 
   lint:nflow:
     desc: Lint production NFlow sources with upstream Flow

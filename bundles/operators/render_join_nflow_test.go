@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nexssp/flow/compiler"
+	bytesext "github.com/nexssp/flow/extensions/bytes"
 	"github.com/nexssp/flow/extensions/fs"
 	"github.com/nexssp/flow/native"
 	"github.com/nexssp/flow/runner"
@@ -50,12 +51,13 @@ func TestNFlowRenderedJoinPreservesRawBytes(t *testing.T) {
 			Sources: []action.AnyStreamAction{fileStream},
 		}},
 	}
-	cfg, err := runner.BuildConfig(append(native.Bundles(), probe))
+	cfg, err := runner.BuildConfig(append(native.Bundles(), bytesext.Bundle(nil), probe))
 	if err != nil {
 		t.Fatalf("BuildConfig() error = %v", err)
 	}
 
-	const source = "@schema RenderedOutput {\n" +
+	const source = "@require bytes\n" +
+		"@schema RenderedOutput {\n" +
 		"  Content string `json:\"content\"`\n" +
 		"}\n" +
 		"@pipeline join_rendered(): RenderedOutput\n" +

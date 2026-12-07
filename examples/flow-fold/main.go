@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/nexssp/flow/compiler"
+	bytesext "github.com/nexssp/flow/extensions/bytes"
 	"github.com/nexssp/flow/native"
 	"github.com/nexssp/flow/runner"
 	tclinexssflow "github.com/nexssp/transport/tcli/nexssflow"
@@ -99,6 +100,7 @@ func executeDemo(ctx context.Context, root string) (demoResult, error) {
 		return result, err
 	}
 	bundles := append(native.Bundles(),
+		bytesext.Bundle(nil),
 		nexssflow.SourceBundle(nil),
 		nexssflow.AnalysisBundle(nil),
 		nexssflow.RenderBundle(nil),
@@ -178,6 +180,7 @@ func demoSource(pack, mode string) (string, error) {
 	case "extended":
 		tail = reportExtension + "\n    -> collect\n"
 	case "render", "extended-render":
+		head = "@require bytes\n" + head
 		tail = "    -> stats.collect:quiet:color=never\n    -> srcpack.render:editor=markdown\n    -> stream.map ( expression: \"item.Content\" )\n    -> collect\n    -> bytes.concat\n"
 		if mode == extendedRenderMode {
 			tail = reportExtension + "\n" + tail

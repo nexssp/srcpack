@@ -4,6 +4,7 @@
 @require github.com/nexssp/srcpack/bundles/cliinput
 @require github.com/nexssp/srcpack
 @require github.com/nexssp/srcpack/bundles/terminal
+@require nodes_distribute
 @include "update_item.nflow"
 @include "update_policy.nflow"
 

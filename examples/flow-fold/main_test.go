@@ -117,7 +117,11 @@ func TestDemoSourceKeepsProductionFoldAndRemovesSideEffects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(source, head) {
+		wantHead := head
+		if mode == renderMode || mode == extendedRenderMode {
+			wantHead = "@require bytes\n" + head
+		}
+		if !strings.HasPrefix(source, wantHead) {
 			t.Errorf("%s modified production source/schema/fold", mode)
 		}
 		for _, unwanted := range []string{"out.file", "clipboard.write", "workspace.save_state"} {

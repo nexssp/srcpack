@@ -31,8 +31,9 @@ func TestFilesystemIncludesMatchCopyableRepositoryLayout(t *testing.T) {
 	ktest.RequireNoError(t, err)
 	cfg, err := runner.BuildConfig(native.Bundles())
 	ktest.RequireNoError(t, err)
-	// No embedded loader: all relative includes must resolve to real files.
-	prepared, err := compiler.PrepareSource(context.Background(), cfg.Directives, string(source), filepath.Join(cwd, "srcpack.nflow"), cfg.CompileOpts...)
+	// Checked-in source is trusted and intentionally includes sibling modules.
+	ctx := compiler.WithTrustedFilesystemIncludes(context.Background())
+	prepared, err := compiler.PrepareSource(ctx, cfg.Directives, string(source), filepath.Join(cwd, "srcpack.nflow"), cfg.CompileOpts...)
 	ktest.RequireNoError(t, err)
 	ktest.RequireCondition(t, prepared.Metadata()["pipelines"] != nil, "filesystem source did not expose declared pipelines")
 }
