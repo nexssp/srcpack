@@ -50,7 +50,7 @@ tasks:
 
   lint:nflow:
     desc: Lint production NFlow sources with upstream Flow
-    cmds: ['{{.NFLOW}} lint {{.CLI_ARGS | default "./bundles ./nflows ./nexssflow"}}']
+    cmds: ['{{.NFLOW}} lint --source-root . {{.CLI_ARGS | default "./bundles ./nflows ./nexssflow"}}']
 
   nflow:quality: { desc: '[lint:nflow, nflow:fmt-check]', deps: [lint:nflow, nflow:fmt-check] }
   fmt:           { desc: 'Format Go and NFlow sources', deps: [nflow:fmt], cmds: [golangci-lint fmt] }
