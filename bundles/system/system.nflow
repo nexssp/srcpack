@@ -70,11 +70,11 @@
 @pipeline dashboard_report
   {
     content: "\n⚡ srcpack — package source code as AI context\n\n" +
-    terminal.printf("  Working in:  %s\n", .cwd) +
-    (.project_root != .cwd ? terminal.printf("  Project:     %s\n", .project_root) : "") +
-    (.config_name != "" ? terminal.printf("  Config:      %s\n", .config_name) : "  Config:      (none) — run 'srcpack init' to create one\n") +
-    (len(.target_names) > 0 ? terminal.printf("  Targets:     %s\n", join(sort(.target_names), ", ")) : "") +
-    (len(.view_names) > 0 ? terminal.printf("  Views:       %s\n", join(sort(.view_names), ", ")) : "") +
+    (terminal ?? {}).printf("  Working in:  %s\n", .cwd) +
+    (.project_root != .cwd ? (terminal ?? {}).printf("  Project:     %s\n", .project_root) : "") +
+    (.config_name != "" ? (terminal ?? {}).printf("  Config:      %s\n", .config_name) : "  Config:      (none) — run 'srcpack init' to create one\n") +
+    (len(.target_names) > 0 ? (terminal ?? {}).printf("  Targets:     %s\n", join(sort(.target_names), ", ")) : "") +
+    (len(.view_names) > 0 ? (terminal ?? {}).printf("  Views:       %s\n", join(sort(.view_names), ", ")) : "") +
     "\n  Selector syntax:  <path[,path...]>[~exclude][#profile][@prompt]\n\n" +
     "  Everyday commands:\n" +
     "    srcpack arch                              Architecture map to clipboard\n" +
@@ -223,7 +223,7 @@
     ]
   }
   -> {
-    content: "Available file types:\n" + join(map(sortBy(.aliases, #.name, "asc"), terminal.printf("  %-12s %s\n", #.name + ":", join(map(#.suffixes, "*." + #), ", "))), "") + "\nFilter by extension suffixes with --ext (not type labels): srcpack . --ext json,yaml\n",
+    content: "Available file types:\n" + join(map(sortBy(.aliases, #.name, "asc"), (terminal ?? {}).printf("  %-12s %s\n", #.name + ":", join(map(#.suffixes, "*." + #), ", "))), "") + "\nFilter by extension suffixes with --ext (not type labels): srcpack . --ext json,yaml\n",
     stream: output_stream.stdout
   }
   -> cli.print

@@ -149,6 +149,108 @@ func TestNFlowSourceAndImplementationProfilesRemainVerbatim(t *testing.T) {
 	}
 }
 
+func TestNFlowOnlySigUsesStructuralSummaryAndCountsPipelines(t *testing.T) {
+	root := t.TempDir()
+	const source = `# Documentation is opt-in for ad-hoc signature-only runs.
+@schema OrderRequest {}
+@schema OrderResult {}
+@pipeline create_order(order_req: !OrderRequest): !OrderResult
+  orders.create(payload: "ONLY_SIG_BODY_MARKER")
+@end
+@pipeline cancel_order(order_id: string)
+  orders.cancel(payload: "ONLY_SIG_BODY_MARKER")
+@end
+`
+	writeFile(t, root, "main.nflow", source)
+	t.Chdir(root)
+	path := filepath.Join(root, "main.nflow")
+
+	files := collectSource(t, operators.PackConfig{
+		Targets:      []string{path},
+		OnlySig:      true,
+		ExportedOnly: true,
+	})
+	if len(files) != 1 {
+		t.Fatalf("source emitted %d files, want one", len(files))
+	}
+	parsed := runASTParse(t, files[0])
+	if len(parsed) != 1 {
+		t.Fatalf("AST parser emitted %d files, want one", len(parsed))
+	}
+	got := string(parsed[0].Content)
+	for _, want := range []string{
+		"@schema OrderRequest",
+		"@schema OrderResult",
+		"@pipeline create_order(order_req: !OrderRequest): !OrderResult",
+		"@pipeline cancel_order(order_id: string)",
+		"actions: orders.create",
+		"actions: orders.cancel",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("only-sig NFlow summary omitted %q:\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"ONLY_SIG_BODY_MARKER", "Documentation is opt-in"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("only-sig NFlow summary retained %q:\n%s", unwanted, got)
+		}
+	}
+	if parsed[0].FuncCount != 2 {
+		t.Errorf("pipeline count = %d, want 2", parsed[0].FuncCount)
+	}
+	if len(parsed[0].Snippets) != 0 {
+		t.Errorf("only-sig NFlow summary returned %d raw snippets, want none", len(parsed[0].Snippets))
+	}
+}
+
+func TestNFlowOnlySigCommentsFollowCommentsOption(t *testing.T) {
+	root := t.TempDir()
+	const source = `# Request documentation.
+@schema Request {}
+# Pipeline documentation.
+@pipeline run(req: !Request)
+  jobs.run(payload: "ONLY_SIG_DOCUMENTED_BODY")
+@end
+`
+	writeFile(t, root, "main.nflow", source)
+	t.Chdir(root)
+	path := filepath.Join(root, "main.nflow")
+
+	for _, tc := range []struct {
+		name     string
+		comments bool
+		wantDocs bool
+	}{
+		{name: "comments off", wantDocs: false},
+		{name: "comments on", comments: true, wantDocs: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := collectSource(t, operators.PackConfig{
+				Targets:      []string{path},
+				OnlySig:      true,
+				ExportedOnly: true,
+				Comments:     tc.comments,
+			})
+			if len(files) != 1 {
+				t.Fatalf("source emitted %d files, want one", len(files))
+			}
+			parsed := runASTParse(t, files[0])
+			if len(parsed) != 1 {
+				t.Fatalf("AST parser emitted %d files, want one", len(parsed))
+			}
+			got := string(parsed[0].Content)
+			if strings.Contains(got, "ONLY_SIG_DOCUMENTED_BODY") {
+				t.Fatalf("only-sig NFlow summary exposed the pipeline body:\n%s", got)
+			}
+			for _, doc := range []string{"# Request documentation.", "# Pipeline documentation."} {
+				if strings.Contains(got, doc) != tc.wantDocs {
+					t.Errorf("docs present = %v, want %v for %q:\n%s", strings.Contains(got, doc), tc.wantDocs, doc, got)
+				}
+			}
+		})
+	}
+}
+
 func nflowSummaryForTest(t *testing.T, path, profile string) string {
 	t.Helper()
 	files := collectSource(t, operators.PackConfig{

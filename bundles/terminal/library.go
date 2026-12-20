@@ -26,6 +26,10 @@ func init() {
 }
 
 // Bundle exposes the upstream renderer used by the terminal NFlow modules.
+// Flow 0.128's typed projections treat namespaces containing function values
+// as untyped maps. NFlow call sites therefore use `(terminal ?? {}).name(...)`
+// to keep terminal function calls dynamic; remove that spelling once Flow
+// types callable symbol namespaces.
 func Bundle(_ map[string]string) compiler.Bundle {
 	return compiler.Bundle{ID: ID, Libraries: []action.Library{{Name: ID}, flowtemplate.Library()}, Symbols: []compiler.SymbolNamespace{{Name: ID, Symbols: map[string]any{
 		"printf": fmt.Sprintf,

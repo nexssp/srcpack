@@ -26,28 +26,32 @@ var (
 	flowSummaryTools     flowSummaryToolset
 )
 
+// nflowSummary returns the structural summary and the number of local pipelines,
+// which are NFlow's callable units. Signature-only packing uses this instead of
+// source-snippet extraction so NFlow files are summarized rather than copied.
+//
 //nolint:gocyclo // keep the summary's cancellation-aware structural traversal together.
-func nflowSummary(ctx context.Context, source []byte, name, profile string) ([]byte, error) {
+func nflowSummary(ctx context.Context, source []byte, name, profile string, includeComments bool) ([]byte, int, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	tools := getFlowSummaryTools()
 	prepared, err := flowcompiler.PrepareSource(ctx, tools.directives, string(source), name, tools.options...)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+			return nil, 0, ctxErr
 		}
-		return []byte(fmt.Sprintf("NFlow structure (%s)\nsummary unavailable: %s\n", profile, err)), nil
+		return []byte(fmt.Sprintf("NFlow structure (%s)\nsummary unavailable: %s\n", nflowSummaryLabel(profile), err)), 0, nil
 	}
 
 	var out strings.Builder
-	fmt.Fprintf(&out, "NFlow structure (%s)\n", profile)
+	fmt.Fprintf(&out, "NFlow structure (%s)\n", nflowSummaryLabel(profile))
 	index := prepared.SourceIndex()
 
 	var declarations []flowcompiler.SourceDeclaration
 	for _, declaration := range index.Declarations {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if declaration.Kind == "pipeline" || declaration.Kind == "include" || declaration.Kind == "macro" {
 			continue
@@ -57,7 +61,7 @@ func nflowSummary(ctx context.Context, source []byte, name, profile string) ([]b
 	if len(declarations) > 0 {
 		out.WriteString("declarations:\n")
 		for _, declaration := range declarations {
-			if profile == "api" {
+			if includeComments {
 				writeNFlowDocComments(&out, source, declaration.KeywordSpan.Start, "  ")
 			}
 			fmt.Fprintf(&out, "  - @%s %s\n", declaration.Kind, declaration.Name)
@@ -71,7 +75,7 @@ func nflowSummary(ctx context.Context, source []byte, name, profile string) ([]b
 	writeSummarySection(&out, "includes", includes)
 
 	var macroSummaries []nflowMacroSummary
-	collectNFlowMacros(prepared, "", 0, profile == "api", &macroSummaries)
+	collectNFlowMacros(prepared, "", 0, includeComments, &macroSummaries)
 	writeNFlowMacroSection(&out, macroSummaries)
 
 	signatures := make(map[string]flowcompiler.PipelineSignature)
@@ -79,13 +83,15 @@ func nflowSummary(ctx context.Context, source []byte, name, profile string) ([]b
 		signatures[signature.Name] = signature
 	}
 	pipelinesWritten := false
+	pipelineCount := 0
 	for _, block := range index.Blocks {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if block.Kind != "pipeline" {
 			continue
 		}
+		pipelineCount++
 		name := pipelineNameAt(index.Declarations, block.HeaderSpan.Start)
 		label := "@pipeline " + strings.TrimPrefix(name, "pipeline.")
 		if signature, ok := signatures[name]; ok {
@@ -95,7 +101,7 @@ func nflowSummary(ctx context.Context, source []byte, name, profile string) ([]b
 			out.WriteString("pipelines:\n")
 			pipelinesWritten = true
 		}
-		if profile == "api" {
+		if includeComments {
 			writeNFlowDocComments(&out, source, block.HeaderSpan.Start, "  ")
 		}
 		fmt.Fprintf(&out, "  %s\n", label)
@@ -118,9 +124,16 @@ func nflowSummary(ctx context.Context, source []byte, name, profile string) ([]b
 	}
 
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return []byte(out.String()), nil
+	return []byte(out.String()), pipelineCount, nil
+}
+
+func nflowSummaryLabel(profile string) string {
+	if label := strings.TrimSpace(profile); label != "" {
+		return label
+	}
+	return "signatures"
 }
 
 func getFlowSummaryTools() flowSummaryToolset {

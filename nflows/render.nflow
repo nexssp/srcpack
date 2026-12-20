@@ -27,10 +27,10 @@
       FILE_COUNT: string(.stats.file_count),
       FUNC_COUNT: string(.stats.func_count),
       TOTAL_SIZE_BYTES: string(.stats.packed_bytes),
-      TOTAL_SIZE_KBYTES: terminal.printf("%.1f", float(.stats.packed_bytes) / 1024),
+      TOTAL_SIZE_KBYTES: (terminal ?? {}).printf("%.1f", float(.stats.packed_bytes) / 1024),
       RAW_SIZE_BYTES: string(.stats.raw_bytes),
-      RAW_SIZE_KBYTES: terminal.printf("%.1f", float(.stats.raw_bytes) / 1024),
-      SAVED_PERCENT: terminal.printf("%.1f", .stats.raw_bytes > 0 ? float(.stats.raw_bytes - .stats.packed_bytes) / float(.stats.raw_bytes) * 100 : 0.0),
+      RAW_SIZE_KBYTES: (terminal ?? {}).printf("%.1f", float(.stats.raw_bytes) / 1024),
+      SAVED_PERCENT: (terminal ?? {}).printf("%.1f", .stats.raw_bytes > 0 ? float(.stats.raw_bytes - .stats.packed_bytes) / float(.stats.raw_bytes) * 100 : 0.0),
       TOTAL_SIZE_TOKENS: string(.stats.estimated_tokens)
     },
     files: map(.files, (
@@ -50,7 +50,7 @@
             ABS_PATH: #.abs_path,
             LANG: #.lang,
             LINES: string(#.lines),
-            SIZE_KB: terminal.printf("%.1f", float(#.size) / 1024),
+            SIZE_KB: (terminal ?? {}).printf("%.1f", float(#.size) / 1024),
             SOURCE_RANGE: #.source_range ?? "",
             SOURCE_URL: #.source_url ?? ""
           }

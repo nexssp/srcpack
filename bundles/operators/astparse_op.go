@@ -61,9 +61,11 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 					file.Lines = bytes.Count(file.Content, []byte{'\n'}) + 1
 				}
 
-				if file.Lang == "nflow" && strings.EqualFold(filepath.Ext(file.Path), ".nflow") && (file.Profile == "arch" || file.Profile == "api") {
+				if file.Lang == "nflow" && strings.EqualFold(filepath.Ext(file.Path), ".nflow") &&
+					(fileOptions.OnlySig || file.Profile == "arch" || file.Profile == "api") {
 					sourceContent := file.Content
-					summaryContent, summaryErr := nflowSummary(context.Background(), sourceContent, file.Path, file.Profile)
+					includeComments := fileOptions.Comments || file.Profile == "api"
+					summaryContent, pipelineCount, summaryErr := nflowSummary(context.Background(), sourceContent, file.Path, file.Profile, includeComments)
 					if summaryErr != nil {
 						yield(ParsedFile{}, summaryErr)
 						return
@@ -74,7 +76,7 @@ func ASTParse(cfg ASTConfig) action.StreamOp[ParsedFile, ParsedFile] {
 					file.LineSpans = sourceLineSpans(sourceContent, summaryContent, file.SourceStartLine, false)
 					file.Content = summaryContent
 					file.Snippets = nil
-					file.FuncCount = 0
+					file.FuncCount = pipelineCount
 					file.ParseOptions = fileOptions
 					file.ParseOptionsSet = true
 					if !yield(file, nil) {

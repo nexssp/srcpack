@@ -110,7 +110,7 @@ Profiles control how much source goes into the package. These descriptions match
 | `compact` | Full source with bodies; comments stripped and whitespace compressed (maximum 100 lines per file). | Keeping implementation context concise. |
 | `dense` | Exported signatures in compressed, signature-oriented output; no bodies or comments. | Very compact structural context. |
 
-For `.nflow` files, `arch` and `api` use Flow-backed structural summaries of declarations, pipeline signatures and action names, plus includes and macros. The `api` summary also preserves leading documentation comments. The `source` profile continues to include the full `.nflow` text verbatim.
+For `.nflow` files, every signature-only pass (`arch`, `api`, `dense`, or an explicit `--only-sig`) uses Flow-backed structural summaries of declarations, pipeline signatures and action names, plus includes and macros. Pipeline count is reported as the file's function count, and `api` / `--comments` preserve leading documentation comments. Profiles without signature-only mode continue to include the `.nflow` source itself.
 
 Signature extraction is supported for these languages and file extensions:
 
@@ -119,6 +119,7 @@ Signature extraction is supported for these languages and file extensions:
 | Go | `.go` |
 | JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` |
 | TypeScript | `.ts`, `.tsx` |
+| NFlow | `.nflow` (structural summary in signature-only modes) |
 | Python | `.py` |
 | Rust | `.rs` |
 | PHP | `.php` |

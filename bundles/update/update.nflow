@@ -88,7 +88,7 @@
   -> {
     ...,
     content: join(map(.summary.outcomes,
-      terminal.printf("  %s %-20s %s\n", #.icon, #.label, #.detail)
+      (terminal ?? {}).printf("  %s %-20s %s\n", #.icon, #.label, #.detail)
     ), "") + (len(.summary.outcomes) > 0 ? "\n" : "") + .summary.message + "\n",
     stream: "stdout"
   }
